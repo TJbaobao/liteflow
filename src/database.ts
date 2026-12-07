@@ -84,6 +84,14 @@ CREATE TABLE IF NOT EXISTS team_members (
   FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE CASCADE,
   FOREIGN KEY(agent_id) REFERENCES agents(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS team_workflows (
+  team_id TEXT NOT NULL,
+  workflow_id TEXT NOT NULL,
+  bound_at TEXT NOT NULL,
+  PRIMARY KEY(team_id, workflow_id),
+  FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE CASCADE,
+  FOREIGN KEY(workflow_id) REFERENCES workflows(id) ON DELETE CASCADE
+);
 `);
 
 const agentColumns = db.prepare('PRAGMA table_info(agents)').all() as Array<{ name: string }>;

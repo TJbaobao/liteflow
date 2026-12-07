@@ -8,6 +8,9 @@ let dashboardWorkflows = [];
 let activeWorkflowStatus = '全部';
 let teamMemberRoleFilter = '全部';
 let selectedTeamAgentIds = new Set();
+let selectedTeamWorkflowIds = new Set();
+let dashboardTasks = [];
+let activeRequirementStatus = '全部';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]);
@@ -44,6 +47,7 @@ async function loadDashboard() {
     dashboardRoles = roles;
     dashboardAgents = agents;
     dashboardWorkflows = workflows;
+    dashboardTasks = tasks;
     if ($('agentCountLabel')) $('agentCountLabel').textContent = agents.length;
     if ($('agentsList')) $('agentsList').innerHTML = agents.length ? agents.map(agentMarkup).join('') : '<div class="empty">暂无智能体</div>';
     if ($('taskCountLabel')) $('taskCountLabel').textContent = tasks.length;
@@ -207,10 +211,12 @@ function showMainSection(sectionId) {
   document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.getAttribute('href') === `#${sectionId}`));
   const agentsPage = $('agents-page');
   const workflowsPage = $('workflows-page');
+  const requirementsPage = $('requirements-page');
   if (sectionId === 'agents-page') {
     document.querySelector('#overview').hidden = true;
     agentsPage.hidden = false;
     workflowsPage.hidden = true;
+    requirementsPage.hidden = true;
     renderRoleTabs();
     renderAgentWorkspace();
     if (activeAgentView === 'teams') loadTeams().catch(error => alert(error.message));
@@ -218,15 +224,24 @@ function showMainSection(sectionId) {
     document.querySelector('#overview').hidden = true;
     agentsPage.hidden = true;
     workflowsPage.hidden = false;
+    requirementsPage.hidden = true;
+  } else if (sectionId === 'requirements-page') {
+    document.querySelector('#overview').hidden = true;
+    agentsPage.hidden = true;
+    workflowsPage.hidden = true;
+    requirementsPage.hidden = false;
+    renderRequirementsWorkspace();
   } else {
     document.querySelector('#overview').hidden = false;
     agentsPage.hidden = true;
     workflowsPage.hidden = true;
+    requirementsPage.hidden = true;
   }
   const pageTitles = {
     overview: '智能体组织中心',
     'agents-page': '智能体组织',
-    'workflows-page': '工作流程'
+    'workflows-page': '工作流程',
+    'requirements-page': '需求迭代'
   };
   $('pageTitle').textContent = pageTitles[sectionId] || '智能体组织中心';
 }
@@ -276,12 +291,12 @@ $('drawerContent').addEventListener('click', async event => {
 
 window.addEventListener('hashchange', () => {
   const hash = location.hash.slice(1);
-  if (hash === 'agents-page' || hash === 'workflows-page') showMainSection(hash);
+  if (hash === 'agents-page' || hash === 'workflows-page' || hash === 'requirements-page') showMainSection(hash);
   if (hash === 'overview') showMainSection('overview');
 });
 
 const initialHash = location.hash.slice(1);
-if (initialHash === 'agents-page' || initialHash === 'workflows-page') showMainSection(initialHash);
+if (initialHash === 'agents-page' || initialHash === 'workflows-page' || initialHash === 'requirements-page') showMainSection(initialHash);
 
 loadDashboard();
 setInterval(loadDashboard, 15000);
@@ -447,25 +462,15 @@ async function loadTeams() {
 function renderTeamsWorkspace() {
   $('teamsWorkspace').innerHTML = dashboardTeams.length ? dashboardTeams.map(team => {
     const members = team.members || [];
-    return `<article class="team-card"><div class="team-card-head"><div><strong>${escapeHtml(team.name)}</strong><span>${escapeHtml(team.status)}</span></div><span class="pill ${team.status}">${members.length} 人</span></div><p class="team-description">${escapeHtml(team.description || '暂无团队描述')}</p><div class="team-members">${members.length ? members.map(member => `<span class="team-member-chip">${escapeHtml(member.name)} · ${escapeHtml(member.role_name || '未分配角色')}</span>`).join('') : '<span class="empty">暂无成员</span>'}</div><div class="team-card-actions"><button class="agent-action danger" data-team-delete="${escapeHtml(team.id)}">解散团队</button></div></article>`;
+    const workflows = team.workflows || [];
+    return `<article class="team-card">
+      <div class="team-card-head"><div><strong>${escapeHtml(team.name)}</strong><span>${escapeHtml(team.status)}</span></div><span class="pill ${team.status}">${members.length} 人</span></div>
+      <p class="team-description">${escapeHtml(team.description || '暂无团队描述')}</p>
+      <div class="team-members">${members.length ? members.map(member => `<span class="team-member-chip">${escapeHtml(member.name)} · ${escapeHtml(member.role_name || '未分配角色')}</span>`).join('') : '<span class="empty">暂无成员</span>'}</div>
+      <div class="team-workflows"><span>绑定流程</span>${workflows.length ? workflows.map(workflow => `<span class="team-member-chip">${escapeHtml(workflow.name)}</span>`).join('') : '<span class="empty">未绑定流程</span>'}</div>
+      <div class="team-card-actions"><button class="agent-action" data-team-edit="${escapeHtml(team.id)}">编辑</button><button class="agent-action danger" data-team-delete="${escapeHtml(team.id)}">解散团队</button></div>
+    </article>`;
   }).join('') : '<div class="empty">暂无团队</div>';
-}
-
-function openTeamModal() {
-  $('teamName').value = '';
-  $('teamDescription').value = '';
-  $('teamStatus').value = 'active';
-  $('teamFormError').hidden = true;
-  teamMemberRoleFilter = '全部';
-  selectedTeamAgentIds = new Set();
-  renderTeamMemberList();
-  $('teamModal').classList.add('open');
-  $('teamModal').setAttribute('aria-hidden', 'false');
-}
-
-function closeTeamModal() {
-  $('teamModal').classList.remove('open');
-  $('teamModal').setAttribute('aria-hidden', 'true');
 }
 
 function renderTeamMemberList() {
@@ -483,6 +488,42 @@ function renderTeamMemberList() {
   $('teamSelectedCount').textContent = `已选择 ${selectedTeamAgentIds.size} 人`;
 }
 
+function renderTeamWorkflowList() {
+  const select = $('teamWorkflowSelect');
+  if (!select) return;
+  const options = dashboardWorkflows.map(workflow =>
+    `<option value="${escapeHtml(workflow.id)}">${escapeHtml(workflow.name)}</option>`
+  ).join('');
+  select.innerHTML = '<option value="">请选择流程</option>' + options;
+  const workflowId = selectedTeamWorkflowIds.values().next().value || '';
+  select.value = workflowId;
+}
+
+$('teamWorkflowSelect').addEventListener('change', event => {
+  selectedTeamWorkflowIds = new Set(event.target.value ? [event.target.value] : []);
+});
+
+function openTeamModal(team = null) {
+  $('teamModalTitle').textContent = team ? '编辑团队' : '新增团队';
+  $('teamId').value = team?.id || '';
+  $('teamName').value = team?.name || '';
+  $('teamDescription').value = team?.description || '';
+  $('teamStatus').value = team?.status || 'active';
+  $('teamFormError').hidden = true;
+  teamMemberRoleFilter = '全部';
+  selectedTeamAgentIds = new Set(team?.agentIds || team?.members?.map(member => member.id) || []);
+  selectedTeamWorkflowIds = new Set(team?.workflowIds || team?.workflows?.map(workflow => workflow.id) || []);
+  renderTeamMemberList();
+  renderTeamWorkflowList();
+  $('teamModal').classList.add('open');
+  $('teamModal').setAttribute('aria-hidden', 'false');
+}
+
+function closeTeamModal() {
+  $('teamModal').classList.remove('open');
+  $('teamModal').setAttribute('aria-hidden', 'true');
+}
+
 $('agentViewTabs').addEventListener('click', event => {
   const button = event.target.closest('[data-agent-view]');
   if (!button) return;
@@ -493,7 +534,7 @@ $('agentViewTabs').addEventListener('click', event => {
   if (activeAgentView === 'teams') loadTeams().catch(error => alert(error.message));
 });
 
-$('addTeamButton').addEventListener('click', openTeamModal);
+$('addTeamButton').addEventListener('click', () => openTeamModal());
 $('closeTeamModal').addEventListener('click', closeTeamModal);
 $('cancelTeamButton').addEventListener('click', closeTeamModal);
 
@@ -518,15 +559,25 @@ $('teamMemberList').addEventListener('change', event => {
 
 $('teamForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const agentIds = Array.from(selectedTeamAgentIds);
-  const payload = { name: $('teamName').value.trim(), description: $('teamDescription').value.trim(), status: $('teamStatus').value, agentIds };
+  const teamId = $('teamId').value;
+  const payload = {
+    name: $('teamName').value.trim(),
+    description: $('teamDescription').value.trim(),
+    status: $('teamStatus').value,
+    agentIds: Array.from(selectedTeamAgentIds),
+    workflowIds: Array.from(selectedTeamWorkflowIds)
+  };
   if (!payload.name) {
     $('teamFormError').hidden = false;
     $('teamFormError').textContent = '请输入团队名称';
     return;
   }
   try {
-    const response = await fetch('/api/teams', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const response = await fetch(teamId ? `/api/teams/${encodeURIComponent(teamId)}` : '/api/teams', {
+      method: teamId ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
     if (!response.ok) throw new Error((await response.json()).error || '团队保存失败');
     closeTeamModal();
     await loadTeams();
@@ -537,9 +588,184 @@ $('teamForm').addEventListener('submit', async event => {
 });
 
 $('teamsWorkspace').addEventListener('click', async event => {
-  const teamId = event.target.dataset.teamDelete;
-  if (!teamId || !confirm('确定解散这个团队吗？')) return;
-  const response = await fetch(`/api/teams/${encodeURIComponent(teamId)}`, { method: 'DELETE' });
+  const editId = event.target.dataset.teamEdit;
+  const deleteId = event.target.dataset.teamDelete;
+  if (editId) {
+    const team = await fetchJson(`/api/teams/${encodeURIComponent(editId)}`);
+    openTeamModal(team);
+    return;
+  }
+  if (!deleteId || !confirm('确定解散这个团队吗？')) return;
+  const response = await fetch(`/api/teams/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
   if (!response.ok) alert('团队解散失败');
   await loadTeams();
+});
+
+function getRequirementStage(task) {
+  const stages = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'];
+  const payloadStage = task.payload?.stage;
+  if (stages.includes(payloadStage)) return payloadStage;
+  return stages.find(stage => task.description === stage || task.title?.includes(stage)) || '需求登记';
+}
+
+function renderRequirementsWorkspace() {
+  const stages = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'];
+  if ($('requirementStatusTabs')) {
+    $('requirementStatusTabs').innerHTML = ['全部', ...stages].map(stage => {
+      const count = stage === '全部' ? dashboardTasks.length : dashboardTasks.filter(task => getRequirementStage(task) === stage).length;
+      return `<button class="role-tab ${stage === activeRequirementStatus ? 'active' : ''}" data-requirement-status="${escapeHtml(stage)}">${escapeHtml(stage)} <b>${count}</b></button>`;
+    }).join('');
+  }
+  if (!$('requirementsWorkspace')) return;
+  const visibleStages = activeRequirementStatus === '全部' ? stages : stages.filter(stage => stage === activeRequirementStatus);
+  $('requirementsWorkspace').innerHTML = visibleStages.map(stage => {
+    const tasks = dashboardTasks.filter(task => getRequirementStage(task) === stage);
+    return `<section class="agile-column" data-stage="${escapeHtml(stage)}">
+      <div class="agile-column-header"><div><strong>${escapeHtml(stage)}</strong><span>${tasks.length} 项需求</span></div>${stage === '需求登记' ? '<button class="agile-add-card" data-add-stage="需求登记" title="在需求登记新增需求">＋</button>' : ''}</div>
+      <div class="agile-card-list" data-drop-stage="${escapeHtml(stage)}">
+        ${tasks.length ? tasks.map(task => `<article class="agile-card" draggable="true" data-task-id="${escapeHtml(task.id)}">
+          <strong class="agile-card-title" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</strong>
+          <div class="agile-card-footer"><span class="agile-card-agent-label">跟进智能体</span><span class="agile-assignee" title="${escapeHtml(task.assignee_name || '未分配')}">${escapeHtml(task.assignee_name || '未分配')}</span></div>
+        </article>`).join('') : '<div class="agile-empty">拖拽需求到此列</div>'}
+      </div>
+    </section>`;
+  }).join('');
+}
+
+$('requirementStatusTabs').addEventListener('click', event => {
+  const button = event.target.closest('[data-requirement-status]');
+  if (!button) return;
+  activeRequirementStatus = button.dataset.requirementStatus;
+  renderRequirementsWorkspace();
+});
+
+function openRequirementModal(stage = '需求登记', task = null) {
+  $('requirementModalTitle').textContent = task ? '编辑需求' : '新增需求';
+  $('requirementId').value = task?.id || '';
+  $('requirementTitle').value = task?.title || '';
+  $('requirementDescription').value = task && task.description !== getRequirementStage(task) ? task.description || '' : '';
+  $('requirementPriority').value = task?.priority || 'normal';
+  $('requirementStage').innerHTML = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'].map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+  $('requirementStage').value = task ? getRequirementStage(task) : stage;
+  $('requirementAssignee').innerHTML = '<option value="">未分配</option>' + dashboardAgents.map(agent => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.name)} · ${escapeHtml(agent.role_name || '未分配角色')}</option>`).join('');
+  $('requirementAssignee').value = task?.assigneeAgentId || task?.assignee_agent_id || '';
+  $('requirementFormError').hidden = true;
+  const isEditing = Boolean(task);
+  $('requirementStageRow').hidden = !isEditing;
+  $('requirementForceTransfer').checked = Boolean(task?.payload?.forceTransfer);
+  $('requirementPrdUrl').value = task?.payload?.prdUrl || '';
+  $('requirementModal').classList.add('open');
+  $('requirementModal').setAttribute('aria-hidden', 'false');
+}
+
+function closeRequirementModal() {
+  $('requirementModal').classList.remove('open');
+  $('requirementModal').setAttribute('aria-hidden', 'true');
+}
+
+$('addRequirementButton').addEventListener('click', () => openRequirementModal());
+$('closeRequirementModal').addEventListener('click', closeRequirementModal);
+$('cancelRequirementButton').addEventListener('click', closeRequirementModal);
+
+$('requirementForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const id = $('requirementId').value;
+  const existingTask = id ? dashboardTasks.find(task => task.id === id) : null;
+  const stage = id ? $('requirementStage').value : '需求登记';
+  const payload = {
+    title: $('requirementTitle').value.trim(),
+    description: $('requirementDescription').value.trim(),
+    status: existingTask?.status || 'pending',
+    priority: $('requirementPriority').value,
+    assigneeAgentId: $('requirementAssignee').value || undefined,
+    payload: {
+      stage,
+      prdUrl: $('requirementPrdUrl').value.trim(),
+      forceTransfer: $('requirementForceTransfer').checked
+    }
+  };
+  if (id && existingTask) {
+    const stages = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'];
+    const currentStage = getRequirementStage(existingTask);
+    if (!$('requirementForceTransfer').checked && stages.indexOf(stage) - stages.indexOf(currentStage) > 1) {
+      $('requirementFormError').hidden = false;
+      $('requirementFormError').textContent = '只能按顺序流转到下一阶段；如需跨阶段流转，请开启“强制流转”。';
+      return;
+    }
+  }
+  if (!payload.title) {
+    $('requirementFormError').hidden = false;
+    $('requirementFormError').textContent = '请输入需求标题';
+    return;
+  }
+  try {
+    const response = await fetch(id ? `/api/tasks/${encodeURIComponent(id)}` : '/api/tasks', {
+      method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    if (!response.ok) throw new Error((await response.json()).error || '需求保存失败');
+    closeRequirementModal();
+    await loadDashboard();
+  } catch (error) {
+    $('requirementFormError').hidden = false;
+    $('requirementFormError').textContent = error.message;
+  }
+});
+
+$('requirementsWorkspace').addEventListener('click', async event => {
+  const addStage = event.target.dataset.addStage;
+  if (addStage) openRequirementModal(addStage);
+  const card = event.target.closest('[data-task-id]');
+  if (card && !addStage) {
+    const task = await fetchJson(`/api/tasks/${encodeURIComponent(card.dataset.taskId)}`).catch(() => dashboardTasks.find(item => item.id === card.dataset.taskId));
+    if (task) openRequirementModal(getRequirementStage(task), task);
+  }
+});
+
+let draggingTaskId = '';
+$('requirementsWorkspace').addEventListener('dragstart', event => {
+  const card = event.target.closest('[data-task-id]');
+  if (!card) return;
+  draggingTaskId = card.dataset.taskId;
+  card.classList.add('dragging');
+  event.dataTransfer.effectAllowed = 'move';
+});
+
+$('requirementsWorkspace').addEventListener('dragend', event => {
+  event.target.closest('[data-task-id]')?.classList.remove('dragging');
+});
+
+$('requirementsWorkspace').addEventListener('dragover', event => {
+  const list = event.target.closest('[data-drop-stage]');
+  if (!list) return;
+  event.preventDefault();
+  list.classList.add('drag-over');
+});
+
+$('requirementsWorkspace').addEventListener('dragleave', event => {
+  event.target.closest('[data-drop-stage]')?.classList.remove('drag-over');
+});
+
+$('requirementsWorkspace').addEventListener('drop', async event => {
+  const list = event.target.closest('[data-drop-stage]');
+  if (!list || !draggingTaskId) return;
+  event.preventDefault();
+  list.classList.remove('drag-over');
+  const stage = list.dataset.dropStage;
+  const task = dashboardTasks.find(item => item.id === draggingTaskId);
+  if (!task) return;
+  const stages = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'];
+  const currentStage = getRequirementStage(task);
+  const forceTransfer = Boolean(task.payload?.forceTransfer);
+  if (!forceTransfer && stages.indexOf(stage) - stages.indexOf(currentStage) > 1) {
+    alert('只能按顺序流转到下一阶段；如需跨阶段流转，请先在需求中开启“强制流转”。');
+    draggingTaskId = '';
+    await loadDashboard();
+    return;
+  }
+  const response = await fetch(`/api/tasks/${encodeURIComponent(draggingTaskId)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload: { ...(task.payload || {}), stage } })
+  });
+  draggingTaskId = '';
+  if (response.ok) await loadDashboard();
 });

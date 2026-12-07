@@ -66,7 +66,8 @@ const teamSchema = z.object({
   name: z.string().min(1),
   description: z.string().default(''),
   status: z.enum(['active', 'paused', 'archived']).default('active'),
-  agentIds: z.array(z.string()).default([])
+  agentIds: z.array(z.string()).default([]),
+  workflowIds: z.array(z.string()).default([])
 });
 
 function id(prefix: string) {
@@ -284,6 +285,9 @@ organizationRouter.post('/teams', (req, res) => {
   for (const agentId of body.agentIds) {
     if (!db.prepare('SELECT 1 FROM agents WHERE id=?').get(agentId)) return res.status(404).json({ error: `Agent not found: ${agentId}` });
   }
+  for (const workflowId of body.workflowIds) {
+    if (!db.prepare('SELECT 1 FROM workflows WHERE id=?').get(workflowId)) return res.status(404).json({ error: `Workflow not found: ${workflowId}` });
+  }
   const timestamp = now();
   const team = { id: id('team'), name: body.name, description: body.description, status: body.status, created_at: timestamp, updated_at: timestamp };
   try {
@@ -294,26 +298,75 @@ organizationRouter.post('/teams', (req, res) => {
   }
   const insertMember = db.prepare('INSERT INTO team_members (team_id,agent_id,joined_at) VALUES (?,?,?)');
   for (const agentId of body.agentIds) insertMember.run(team.id, agentId, timestamp);
-  res.status(201).json({ ...team, agentIds: body.agentIds });
+  const insertWorkflow = db.prepare('INSERT INTO team_workflows (team_id,workflow_id,bound_at) VALUES (?,?,?)');
+  for (const workflowId of body.workflowIds) insertWorkflow.run(team.id, workflowId, timestamp);
+  res.status(201).json({ ...team, agentIds: body.agentIds, workflowIds: body.workflowIds });
 });
+
+function teamBindings(teamId: string) {
+  const members = db.prepare(`SELECT a.*, r.name AS role_name FROM team_members tm JOIN agents a ON a.id=tm.agent_id LEFT JOIN roles r ON r.id=a.role_id WHERE tm.team_id=?`).all(teamId) as any[];
+  const workflows = db.prepare(`SELECT w.* FROM team_workflows tw JOIN workflows w ON w.id=tw.workflow_id WHERE tw.team_id=? ORDER BY w.created_at DESC`).all(teamId) as any[];
+  return {
+    members: members.map(member => ({ ...member, roleId: member.role_id, isActive: Boolean(member.is_active) })),
+    agentIds: members.map(member => member.id),
+    workflows: workflows.map(workflow => ({ ...workflow, definition: JSON.parse(workflow.definition) })),
+    workflowIds: workflows.map(workflow => workflow.id)
+  };
+}
 
 organizationRouter.get('/teams', (_req, res) => {
   const teams = db.prepare('SELECT * FROM teams ORDER BY created_at DESC').all() as any[];
-  res.json(teams.map(team => {
-    const members = db.prepare(`SELECT a.*, r.name AS role_name FROM team_members tm JOIN agents a ON a.id=tm.agent_id LEFT JOIN roles r ON r.id=a.role_id WHERE tm.team_id=?`).all(team.id) as any[];
-    return { ...team, members: members.map(member => ({ ...member, roleId: member.role_id, isActive: Boolean(member.is_active) })) };
-  }));
+  res.json(teams.map(team => ({ ...team, ...teamBindings(team.id) })));
 });
-
 organizationRouter.get('/teams/:id', (req, res) => {
   const team = db.prepare('SELECT * FROM teams WHERE id=?').get(req.params.id) as any;
   if (!team) return res.status(404).json({ error: 'Team not found' });
-  const members = db.prepare(`SELECT a.*, r.name AS role_name FROM team_members tm JOIN agents a ON a.id=tm.agent_id LEFT JOIN roles r ON r.id=a.role_id WHERE tm.team_id=?`).all(team.id) as any[];
-  res.json({ ...team, members: members.map(member => ({ ...member, roleId: member.role_id, isActive: Boolean(member.is_active) })) });
+  res.json({ ...team, ...teamBindings(team.id) });
 });
-
+organizationRouter.patch('/teams/:id', (req, res) => {
+  const existing = db.prepare('SELECT * FROM teams WHERE id=?').get(req.params.id) as any;
+  if (!existing) return res.status(404).json({ error: 'Team not found' });
+  const body = parse(teamSchema.partial(), req.body, res); if (!body) return;
+  if (body.agentIds) {
+    for (const agentId of body.agentIds) {
+      if (!db.prepare('SELECT 1 FROM agents WHERE id=?').get(agentId)) return res.status(404).json({ error: `Agent not found: ${agentId}` });
+    }
+  }
+  if (body.workflowIds) {
+    for (const workflowId of body.workflowIds) {
+      if (!db.prepare('SELECT 1 FROM workflows WHERE id=?').get(workflowId)) return res.status(404).json({ error: `Workflow not found: ${workflowId}` });
+    }
+  }
+  const timestamp = now();
+  db.prepare(`UPDATE teams SET name=COALESCE(?,name),description=COALESCE(?,description),status=COALESCE(?,status),updated_at=? WHERE id=?`).run(
+    body.name ?? null, body.description ?? null, body.status ?? null, timestamp, req.params.id
+  );
+  if (body.agentIds) {
+    db.prepare('DELETE FROM team_members WHERE team_id=?').run(req.params.id);
+    const insertMember = db.prepare('INSERT INTO team_members (team_id,agent_id,joined_at) VALUES (?,?,?)');
+    for (const agentId of body.agentIds) insertMember.run(req.params.id, agentId, timestamp);
+  }
+  if (body.workflowIds) {
+    db.prepare('DELETE FROM team_workflows WHERE team_id=?').run(req.params.id);
+    const insertWorkflow = db.prepare('INSERT INTO team_workflows (team_id,workflow_id,bound_at) VALUES (?,?,?)');
+    for (const workflowId of body.workflowIds) insertWorkflow.run(req.params.id, workflowId, timestamp);
+  }
+  const updated = db.prepare('SELECT * FROM teams WHERE id=?').get(req.params.id) as any;
+  res.json({ ...updated, ...teamBindings(req.params.id) });
+});
 organizationRouter.delete('/teams/:id', (req, res) => {
   const result = db.prepare('DELETE FROM teams WHERE id=?').run(req.params.id);
   if (!result.changes) return res.status(404).json({ error: 'Team not found' });
+  res.status(204).send();
+});
+
+organizationRouter.delete('/tasks', (_req, res) => {
+  const result = db.prepare('DELETE FROM tasks').run();
+  res.json({ deleted: result.changes });
+});
+
+organizationRouter.delete('/tasks/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM tasks WHERE id=?').run(req.params.id);
+  if (!result.changes) return res.status(404).json({ error: 'Task not found' });
   res.status(204).send();
 });

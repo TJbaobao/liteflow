@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LiteFlow 智能体组织</title>
-  <link rel="stylesheet" href="/styles.css?v=20261207-1">
+  <link rel="stylesheet" href="/styles.css?v=20261207-6">
 </head>
 <body>
   <aside class="sidebar">
@@ -13,6 +13,7 @@
       <a class="nav-item active" href="#overview"><span>⌂</span> 组织概览</a>
       <a class="nav-item" href="#agents-page" data-nav="agents"><span>◎</span> 智能体</a>
       <a class="nav-item" href="#workflows-page" data-nav="workflows"><span>⌘</span> 工作流程</a>
+      <a class="nav-item" href="#requirements-page" data-nav="requirements"><span>◇</span> 需求迭代</a>
     </nav>
     <div class="sidebar-status"><span class="status-dot"></span><span id="serviceStatus">系统连接中</span></div>
   </aside>
@@ -60,6 +61,18 @@
       </div>
       <div id="workflowStatusTabs" class="role-tabs"></div>
       <div id="workflowsWorkspace" class="workflow-grid"></div>
+    </section>
+
+    <section id="requirements-page" class="agents-page" hidden>
+      <div class="agents-toolbar requirement-toolbar">
+        <div><p class="eyebrow">AGILE REQUIREMENT BOARD</p><h2>需求迭代看板</h2></div>
+        <div class="requirement-toolbar-actions">
+          <span id="requirementSprintLabel" class="requirement-sprint">当前迭代 · Sprint 1</span>
+          <button id="addRequirementButton" class="primary-button">＋ 新增需求</button>
+        </div>
+      </div>
+      <div id="requirementStatusTabs" class="role-tabs"></div>
+      <div id="requirementsWorkspace" class="agile-board"></div>
     </section>
 
     <div id="agentModal" class="modal" aria-hidden="true">
@@ -110,8 +123,9 @@
 
     <div id="teamModal" class="modal" aria-hidden="true">
       <div class="modal-card team-modal-card">
-        <div class="modal-header"><div><p class="eyebrow">TEAM CONFIGURATION</p><h2>新增团队</h2></div><button id="closeTeamModal" class="icon-button" type="button">×</button></div>
+        <div class="modal-header"><div><p class="eyebrow">TEAM CONFIGURATION</p><h2 id="teamModalTitle">新增团队</h2></div><button id="closeTeamModal" class="icon-button" type="button">×</button></div>
         <form id="teamForm" class="team-form">
+          <input type="hidden" id="teamId">
           <div class="team-basic-grid">
             <label>团队名称<input id="teamName" required maxlength="80" placeholder="例如：中东交付团队"></label>
             <label>团队状态<select id="teamStatus"><option value="active">active</option><option value="paused">paused</option><option value="archived">archived</option></select></label>
@@ -122,13 +136,42 @@
             <div id="teamRoleFilter" class="team-role-filter"></div>
             <div id="teamMemberList" class="team-member-list"></div>
           </div>
+          <div class="team-workflow-section">
+            <label>关联流程
+              <select id="teamWorkflowSelect">
+                <option value="">请选择流程</option>
+              </select>
+            </label>
+          </div>
           <div id="teamFormError" class="error-banner" hidden></div>
           <div class="modal-actions"><button type="button" id="cancelTeamButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存团队</button></div>
         </form>
       </div>
     </div>
+
+    <div id="requirementModal" class="modal" aria-hidden="true">
+      <div class="modal-card">
+        <div class="modal-header"><div><p class="eyebrow">REQUIREMENT CARD</p><h2 id="requirementModalTitle">新增需求</h2></div><button id="closeRequirementModal" class="icon-button" type="button">×</button></div>
+        <form id="requirementForm" class="requirement-form">
+          <input type="hidden" id="requirementId">
+          <label>需求标题<input id="requirementTitle" required maxlength="120" placeholder="请输入需求标题"></label>
+          <label>需求描述<textarea id="requirementDescription" rows="3" placeholder="描述需求目标、范围或验收标准"></textarea></label>
+          <div class="form-grid" id="requirementStageRow">
+            <label id="requirementStageLabel">阶段<select id="requirementStage"></select></label>
+            <label class="checkbox-label"><input id="requirementForceTransfer" type="checkbox"> 强制流转（允许跳过阶段）</label>
+          </div>
+          <label>PRD 链接<input id="requirementPrdUrl" type="url" placeholder="https://.../prd"></label>
+          <div class="form-grid">
+            <label>优先级<select id="requirementPriority"><option value="low">low</option><option value="normal" selected>normal</option><option value="high">high</option><option value="urgent">urgent</option></select></label>
+            <label>负责人<select id="requirementAssignee"><option value="">未分配</option></select></label>
+          </div>
+          <div id="requirementFormError" class="error-banner" hidden></div>
+          <div class="modal-actions"><button type="button" id="cancelRequirementButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存需求</button></div>
+        </form>
+      </div>
+    </div>
   </main>
 
-  <script src="/app.js?v=20261207-1"></script>
+  <script src="/app.js?v=20261207-6"></script>
 </body>
 </html>
