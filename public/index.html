@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LiteFlow 智能体组织</title>
+  <link rel="stylesheet" href="/styles.css?v=20261207-1">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">LF</span><span>LiteFlow</span></div>
+    <nav>
+      <a class="nav-item active" href="#overview"><span>⌂</span> 组织概览</a>
+      <a class="nav-item" href="#agents-page" data-nav="agents"><span>◎</span> 智能体</a>
+      <a class="nav-item" href="#workflows-page" data-nav="workflows"><span>⌘</span> 工作流程</a>
+    </nav>
+    <div class="sidebar-status"><span class="status-dot"></span><span id="serviceStatus">系统连接中</span></div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ORGANIZATION CONSOLE</p>
+        <h1 id="pageTitle">智能体组织中心</h1>
+      </div>
+      <button id="refreshButton" class="primary-button">↻ 刷新数据</button>
+    </header>
+
+    <section id="overview">
+      <div class="overview-stat-grid">
+        <article class="mini-stat-card"><div class="stat-icon violet">◎</div><div><span>智能体</span><strong id="agentsCount">—</strong></div></article>
+        <article class="mini-stat-card"><div class="stat-icon blue">◆</div><div><span>角色</span><strong id="rolesCount">—</strong></div></article>
+        <article class="mini-stat-card"><div class="stat-icon orange">✓</div><div><span>任务</span><strong id="tasksCount">—</strong></div></article>
+        <article class="mini-stat-card"><div class="stat-icon green">◇</div><div><span>共享资源</span><strong id="resourcesCount">—</strong></div></article>
+        <article class="mini-stat-card"><div class="stat-icon pink">⌘</div><div><span>工作流</span><strong id="workflowsCount">—</strong></div></article>
+      </div>
+
+      <div class="content-grid">
+        <section class="panel" id="agents"><div class="panel-header"><div><p class="eyebrow">AGENTS</p><h2>智能体</h2></div><div class="panel-actions"><span id="agentCountLabel" class="count-badge">0</span><button id="addAgentButton" class="small-button">＋ 新增</button></div></div><div id="agentsList" class="list-content"><div class="loading">加载中…</div></div></section>
+        <section class="panel" id="tasks"><div class="panel-header"><div><p class="eyebrow">TASKS</p><h2>任务队列</h2></div><span id="taskCountLabel" class="count-badge">0</span></div><div id="tasksList" class="list-content"><div class="loading">加载中…</div></div></section>
+        <section class="panel" id="resources"><div class="panel-header"><div><p class="eyebrow">RESOURCES</p><h2>共享资源</h2></div><span id="resourceCount" class="count-badge">0</span></div><div id="resourcesList" class="list-content"><div class="loading">加载中…</div></div></section>
+        <section class="panel" id="workflows"><div class="panel-header"><div><p class="eyebrow">WORKFLOWS</p><h2>工作流</h2></div><span id="workflowCountLabel" class="count-badge">0</span></div><div id="workflowsList" class="list-content"><div class="loading">加载中…</div></div></section>
+      </div>
+    </section>
+
+    <section id="agents-page" class="agents-page" hidden>
+      <div class="agents-toolbar">
+        <div><p class="eyebrow">AGENT DIRECTORY</p><h2>智能体组织</h2></div>
+        <button id="addAgentPageButton" class="primary-button">＋ 新增智能体</button>
+      </div>
+      <div id="agentViewTabs" class="role-tabs"><button class="role-tab active" data-agent-view="roles">按角色分类</button><button class="role-tab" data-agent-view="teams">团队</button></div>
+      <div id="roleView"><div id="roleTabs" class="role-tabs"></div><div id="agentsWorkspace" class="agents-workspace"></div></div>
+      <div id="teamView" hidden><div class="team-toolbar"><div><p class="eyebrow">TEAM DIRECTORY</p><h2>团队列表</h2></div><button id="addTeamButton" class="primary-button">＋ 新增团队</button></div><div id="teamsWorkspace" class="team-grid"></div></div>
+    </section>
+
+    <section id="workflows-page" class="agents-page" hidden>
+      <div class="agents-toolbar">
+        <div><p class="eyebrow">WORKFLOW CENTER</p><h2>工作流程</h2></div>
+        <button id="addWorkflowButton" class="primary-button">＋ 新建工作流</button>
+      </div>
+      <div id="workflowStatusTabs" class="role-tabs"></div>
+      <div id="workflowsWorkspace" class="workflow-grid"></div>
+    </section>
+
+    <div id="agentModal" class="modal" aria-hidden="true">
+      <div class="modal-card">
+        <div class="modal-header"><div><p class="eyebrow">AGENT CONFIGURATION</p><h2 id="agentModalTitle">新增智能体</h2></div><button id="closeAgentModal" class="icon-button" type="button">×</button></div>
+        <form id="agentForm">
+          <input type="hidden" id="agentId">
+          <label>名称<input id="agentName" required maxlength="80" placeholder="请输入智能体名称"></label>
+          <label>描述<textarea id="agentDescription" rows="3" placeholder="智能体职责描述"></textarea></label>
+          <div class="form-grid">
+            <label>角色<select id="agentRole"><option value="">未分配角色</option></select></label>
+            <label>运行状态<select id="agentStatus"><option value="offline">offline</option><option value="online">online</option><option value="busy">busy</option><option value="disabled">disabled</option></select></label>
+          </div>
+          <label>健康探测地址<input id="agentHealthUrl" type="url" placeholder="https://example.com/health"></label>
+          <div class="form-grid">
+            <label>探测方法<select id="agentProbeMethod"><option value="GET">GET</option><option value="HEAD">HEAD</option><option value="POST">POST</option></select></label>
+            <label>预期状态码<input id="agentExpectedStatus" type="number" min="100" max="599" value="200"></label>
+          </div>
+          <div class="form-grid">
+            <label>超时时间（毫秒）<input id="agentProbeTimeout" type="number" min="100" max="30000" value="5000"></label>
+            <label>请求头（JSON）<input id="agentProbeHeaders" placeholder='{"Authorization":"Bearer ..."}'></label>
+          </div>
+          <label class="checkbox-label"><input id="agentIsActive" type="checkbox"> 标记为活跃</label>
+          <div id="agentFormError" class="error-banner" hidden></div>
+          <div class="modal-actions"><button type="button" id="cancelAgentButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存智能体</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div id="agentDetailDrawer" class="detail-drawer" aria-hidden="true">
+      <div class="drawer-header"><div><p class="eyebrow">AGENT DETAILS</p><h2 id="drawerTitle">智能体详情</h2></div><button id="closeDrawer" class="icon-button" type="button">×</button></div>
+      <div id="drawerContent" class="drawer-content"></div>
+    </div>
+
+    <div id="workflowModal" class="modal" aria-hidden="true">
+      <div class="modal-card workflow-modal-card">
+        <div class="modal-header"><div><p class="eyebrow">WORKFLOW CONFIGURATION</p><h2>新建工作流</h2></div><button id="closeWorkflowModal" class="icon-button" type="button">×</button></div>
+        <form id="workflowForm">
+          <div class="form-grid"><label>工作流名称<input id="workflowName" required maxlength="80" placeholder="例如：标准需求交付流程"></label><label>状态<select id="workflowStatus"><option value="draft">draft</option><option value="active">active</option><option value="paused">paused</option><option value="archived">archived</option></select></label></div>
+          <label>流程描述<textarea id="workflowDescription" rows="2" placeholder="描述该流程的适用场景"></textarea></label>
+          <div class="workflow-node-editor-header"><div><strong>流程节点</strong><span>从完整流程中自定义删减和排序</span></div><button type="button" id="resetWorkflowNodes" class="secondary-button">恢复完整流程</button></div>
+          <div id="workflowNodeEditor" class="workflow-node-editor"></div>
+          <div id="workflowFormError" class="error-banner" hidden></div>
+          <div class="modal-actions"><button type="button" id="cancelWorkflowButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存工作流</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div id="teamModal" class="modal" aria-hidden="true">
+      <div class="modal-card team-modal-card">
+        <div class="modal-header"><div><p class="eyebrow">TEAM CONFIGURATION</p><h2>新增团队</h2></div><button id="closeTeamModal" class="icon-button" type="button">×</button></div>
+        <form id="teamForm" class="team-form">
+          <div class="team-basic-grid">
+            <label>团队名称<input id="teamName" required maxlength="80" placeholder="例如：中东交付团队"></label>
+            <label>团队状态<select id="teamStatus"><option value="active">active</option><option value="paused">paused</option><option value="archived">archived</option></select></label>
+          </div>
+          <label>团队描述<textarea id="teamDescription" rows="3" placeholder="描述团队职责、目标或使用场景"></textarea></label>
+          <div class="team-member-section">
+            <div class="team-member-header"><div><strong>团队成员</strong><span>按角色选择智能体</span></div><span id="teamSelectedCount">已选择 0 人</span></div>
+            <div id="teamRoleFilter" class="team-role-filter"></div>
+            <div id="teamMemberList" class="team-member-list"></div>
+          </div>
+          <div id="teamFormError" class="error-banner" hidden></div>
+          <div class="modal-actions"><button type="button" id="cancelTeamButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存团队</button></div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script src="/app.js?v=20261207-1"></script>
+</body>
+</html>
