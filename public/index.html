@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LiteFlow 智能体组织</title>
-  <link rel="stylesheet" href="/styles.css?v=20261208-9">
+  <link rel="stylesheet" href="/styles.css?v=20261208-22">
 </head>
 <body>
   <aside class="sidebar">
     <div class="brand"><span class="brand-mark">LF</span><span>LiteFlow</span></div>
     <nav>
       <a class="nav-item active" href="#overview"><span>⌂</span> 组织概览</a>
-      <a class="nav-item" href="#agents-page" data-nav="agents"><span>◎</span> 智能体</a>
-      <a class="nav-item" href="#workflows-page" data-nav="workflows"><span>⌘</span> 工作流程</a>
       <a class="nav-item" href="#requirements-page" data-nav="requirements"><span>◇</span> 需求迭代</a>
+      <a class="nav-item" href="#agents-page" data-nav="agents"><span>◎</span> 智能团队</a>
+      <a class="nav-item" href="#workflows-page" data-nav="workflows"><span>⌘</span> 工作流程</a>
     </nav>
     <div class="sidebar-status"><span class="status-dot"></span><span id="serviceStatus">系统连接中</span></div>
   </aside>
@@ -24,7 +24,9 @@
         <p class="eyebrow">ORGANIZATION CONSOLE</p>
         <h1 id="pageTitle">智能体组织中心</h1>
       </div>
-      <button id="refreshButton" class="primary-button">↻ 刷新数据</button>
+      <button id="addRequirementButton" class="primary-button" hidden>＋ 新增需求</button>
+      <button id="addAgentPageButton" class="primary-button" hidden>＋ 新增智能体</button>
+      <button id="addWorkflowButton" class="primary-button" hidden>＋ 新建工作流</button>
     </header>
 
     <section id="overview">
@@ -37,7 +39,7 @@
       </div>
 
       <div class="content-grid">
-        <section class="panel" id="agents"><div class="panel-header"><div><p class="eyebrow">AGENTS</p><h2>智能体</h2></div><div class="panel-actions"><span id="agentCountLabel" class="count-badge">0</span><button id="addAgentButton" class="small-button">＋ 新增</button></div></div><div id="agentsList" class="list-content"><div class="loading">加载中…</div></div></section>
+        <section class="panel" id="agents"><div class="panel-header"><div><p class="eyebrow">AGENTS</p><h2>智能体</h2></div><div class="panel-actions"><span id="agentCountLabel" class="count-badge">0</span></div></div><div id="agentsList" class="list-content"><div class="loading">加载中…</div></div></section>
         <section class="panel" id="tasks"><div class="panel-header"><div><p class="eyebrow">TASKS</p><h2>任务队列</h2></div><span id="taskCountLabel" class="count-badge">0</span></div><div id="tasksList" class="list-content"><div class="loading">加载中…</div></div></section>
         <section class="panel" id="resources"><div class="panel-header"><div><p class="eyebrow">RESOURCES</p><h2>共享资源</h2></div><span id="resourceCountLabel" class="count-badge">0</span></div><div id="resourcesList" class="list-content"><div class="loading">加载中…</div></div></section>
         <section class="panel" id="workflows"><div class="panel-header"><div><p class="eyebrow">WORKFLOWS</p><h2>工作流</h2></div><span id="workflowCountLabel" class="count-badge">0</span></div><div id="workflowsList" class="list-content"><div class="loading">加载中…</div></div></section>
@@ -45,32 +47,18 @@
     </section>
 
     <section id="agents-page" class="agents-page" hidden>
-      <div class="agents-toolbar">
-        <div><p class="eyebrow">AGENT DIRECTORY</p><h2>智能体组织</h2></div>
-        <button id="addAgentPageButton" class="primary-button">＋ 新增智能体</button>
-      </div>
-      <div id="agentViewTabs" class="role-tabs"><button class="role-tab active" data-agent-view="roles">按角色分类</button><button class="role-tab" data-agent-view="teams">团队</button></div>
+      <div id="agentViewTabs" class="role-tabs"><button class="role-tab active" data-agent-view="roles">智能体</button><button class="role-tab" data-agent-view="teams">团队</button></div>
       <div id="roleView"><div id="roleTabs" class="role-tabs"></div><div id="agentsWorkspace" class="agents-workspace"></div></div>
       <div id="teamView" hidden><div class="team-toolbar"><div><p class="eyebrow">TEAM DIRECTORY</p><h2>团队列表</h2></div><button id="addTeamButton" class="primary-button">＋ 新增团队</button></div><div id="teamsWorkspace" class="team-grid"></div></div>
     </section>
 
     <section id="workflows-page" class="agents-page" hidden>
-      <div class="agents-toolbar">
-        <div><p class="eyebrow">WORKFLOW CENTER</p><h2>工作流程</h2></div>
-        <button id="addWorkflowButton" class="primary-button">＋ 新建工作流</button>
-      </div>
       <div id="workflowStatusTabs" class="role-tabs"></div>
       <div id="workflowsWorkspace" class="workflow-grid"></div>
     </section>
 
     <section id="requirements-page" class="agents-page" hidden>
-      <div class="agents-toolbar requirement-toolbar">
-        <div><p class="eyebrow">AGILE REQUIREMENT BOARD</p><h2>需求迭代看板</h2></div>
-        <div class="requirement-toolbar-actions">
-          <span id="requirementSprintLabel" class="requirement-sprint">当前迭代 · Sprint 1</span>
-          <button id="addRequirementButton" class="primary-button">＋ 新增需求</button>
-        </div>
-      </div>
+      <div id="requirementTeamFilter" class="requirement-team-filter" hidden><label for="requirementTeamFilterSelect">团队</label><select id="requirementTeamFilterSelect"></select></div>
       <div id="requirementStatusTabs" class="role-tabs"></div>
       <div id="requirementsWorkspace" class="agile-board"></div>
     </section>
@@ -163,7 +151,8 @@
           <label>PRD 链接<input id="requirementPrdUrl" type="url" placeholder="https://.../prd"></label>
           <div class="form-grid">
             <label>优先级<select id="requirementPriority"><option value="low">low</option><option value="normal" selected>normal</option><option value="high">high</option><option value="urgent">urgent</option></select></label>
-            <label>负责人<select id="requirementAssignee"><option value="">未分配</option></select></label>
+            <label>所属团队<select id="requirementTeam"><option value="">未分配团队</option></select></label>
+            <label class="form-span-2">负责人<select id="requirementAssignee"><option value="">未分配</option></select></label>
           </div>
           <section id="requirementResult" class="requirement-result" hidden></section>
           <div id="requirementFormError" class="error-banner" hidden></div>
@@ -184,6 +173,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=20261208-9"></script>
+  <script src="/app.js?v=20261208-22"></script>
 </body>
 </html>

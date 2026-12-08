@@ -11,6 +11,9 @@ let selectedTeamAgentIds = new Set();
 let selectedTeamWorkflowIds = new Set();
 let dashboardTasks = [];
 let activeRequirementStatus = '全部';
+// 需求看板的团队筛选：取值“全部”、某个团队的 id，或 NO_TEAM（未分配团队）
+const NO_TEAM = '__none__';
+let activeRequirementTeam = '全部';
 let openRequirementMenuId = '';
 let draggingTaskId = '';
 let tokenRequest = null;
@@ -73,14 +76,12 @@ async function fetchJson(path) {
 }
 
 async function loadDashboard() {
-  const refreshButton = $('refreshButton');
-  refreshButton.disabled = true;
-  refreshButton.textContent = '加载中…';
-
   try {
-    const [health, overview, agents, roles, tasks, resources, workflows] = await Promise.all([
+    const [health, overview, agents, roles, tasks, resources, workflows, teams] = await Promise.all([
       fetchJson('/api/health'), fetchJson('/api/overview'), fetchJson('/api/agents'),
-      fetchJson('/api/roles'), fetchJson('/api/tasks'), fetchJson('/api/resources'), fetchJson('/api/workflows')
+      fetchJson('/api/roles'), fetchJson('/api/tasks'), fetchJson('/api/resources'), fetchJson('/api/workflows'),
+      // 需求的所属团队要从这些团队里选，看板和需求弹窗都要用
+      fetchJson('/api/teams')
     ]);
 
     $('serviceStatus').textContent = health.status === 'ok' ? '系统运行正常' : '系统异常';
@@ -94,6 +95,7 @@ async function loadDashboard() {
     dashboardAgents = agents;
     dashboardWorkflows = workflows;
     dashboardTasks = tasks;
+    dashboardTeams = teams;
     if ($('agentCountLabel')) $('agentCountLabel').textContent = agents.length;
     if ($('agentsList')) $('agentsList').innerHTML = agents.length ? agents.map(agentMarkup).join('') : '<div class="empty">暂无智能体</div>';
     if ($('taskCountLabel')) $('taskCountLabel').textContent = tasks.length;
@@ -109,9 +111,6 @@ async function loadDashboard() {
     document.querySelectorAll('.list-content').forEach(element => {
       element.innerHTML = `<div class="error-banner">数据加载失败：${escapeHtml(error.message)}</div>`;
     });
-  } finally {
-    refreshButton.disabled = false;
-    refreshButton.textContent = '↻ 刷新数据';
   }
 }
 
@@ -147,8 +146,6 @@ function closeAgentModal() {
   $('agentModal').setAttribute('aria-hidden', 'true');
 }
 
-$('refreshButton').addEventListener('click', loadDashboard);
-$('addAgentButton').addEventListener('click', () => openAgentModal());
 $('closeAgentModal').addEventListener('click', closeAgentModal);
 $('cancelAgentButton').addEventListener('click', closeAgentModal);
 
@@ -260,10 +257,16 @@ function showMainSection(sectionId) {
     overview: '智能体组织中心',
     'agents-page': '智能体组织',
     'workflows-page': '工作流程',
-    'requirements-page': '需求迭代'
+    'requirements-page': '需求迭代看板'
   };
   $('pageTitle').textContent = pageTitles[sectionId] || '智能体组织中心';
+  // 三个页面的“新增”按钮都放在共用的顶栏里，只在自己那一页显示
+  $('addRequirementButton').hidden = sectionId !== 'requirements-page';
+  $('addAgentPageButton').hidden = sectionId !== 'agents-page';
+  $('addWorkflowButton').hidden = sectionId !== 'workflows-page';
   renderActivePage();
+  // 按钮在顶栏里：切换页面后回到顶部，避免带着别的页面的滚动位置过来，把顶栏留在可视区域之外
+  window.scrollTo(0, 0);
 }
 
 function renderActivePage() {
@@ -355,7 +358,7 @@ function renderWorkflowsWorkspace() {
       <div class="workflow-card-head"><div class="workflow-card-title"><strong>${escapeHtml(workflow.name)}</strong><span>${escapeHtml(workflow.id)}</span></div><span class="pill ${workflow.status}">${escapeHtml(workflow.status)}</span></div>
       <p class="workflow-description">${escapeHtml(workflow.description || '暂无工作流描述')}</p>
       ${workflowFlowMarkup(workflow)}
-      <div class="workflow-actions"><button class="agent-action health" data-workflow-run="${escapeHtml(workflow.id)}">运行</button><button class="agent-action danger" data-workflow-delete="${escapeHtml(workflow.id)}">删除</button></div>
+      <div class="workflow-actions"><button class="agent-action danger" data-workflow-delete="${escapeHtml(workflow.id)}">删除</button></div>
     </article>`).join('') : '<div class="empty">暂无工作流程</div>';
 }
 
@@ -368,7 +371,6 @@ $('workflowStatusTabs').addEventListener('click', event => {
 });
 
 $('workflowsWorkspace').addEventListener('click', async event => {
-  const runId = event.target.dataset.workflowRun;
   const deleteId = event.target.dataset.workflowDelete;
 
   if (deleteId) {
@@ -382,15 +384,6 @@ $('workflowsWorkspace').addEventListener('click', async event => {
     await loadDashboard();
     renderWorkflowTabs();
     renderWorkflowsWorkspace();
-    return;
-  }
-
-  if (runId) {
-    const response = await apiFetch(`/api/workflows/${encodeURIComponent(runId)}/run`, { method: 'POST' });
-    const result = await response.json();
-    if (!response.ok) alert(result.error || '工作流运行失败');
-    else alert(`工作流已运行，共创建 ${result.tasks.length} 个任务`);
-    await loadDashboard();
   }
 });
 
@@ -736,18 +729,43 @@ async function advanceStage(task) {
   else await loadDashboard();
 }
 
+// 需求所属的团队记在 payload.teamId 里；团队被删除后按“未分配团队”处理
+function teamOf(task) {
+  return dashboardTeams.find(team => team.id === task.payload?.teamId) || null;
+}
+
+function inActiveRequirementTeam(task) {
+  if (activeRequirementTeam === '全部') return true;
+  if (activeRequirementTeam === NO_TEAM) return !teamOf(task);
+  return task.payload?.teamId === activeRequirementTeam;
+}
+
 function renderRequirementsWorkspace() {
   const stages = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'];
+  // 团队下拉里每个选项后面是需求总数（所有阶段）；选中的团队已被删除时回到“全部”
+  if ($('requirementTeamFilter')) {
+    if (activeRequirementTeam !== '全部' && activeRequirementTeam !== NO_TEAM && !dashboardTeams.some(team => team.id === activeRequirementTeam)) activeRequirementTeam = '全部';
+    const teamOptions = [
+      { id: '全部', name: '全部', count: dashboardTasks.length },
+      ...dashboardTeams.map(team => ({ id: team.id, name: team.name, count: dashboardTasks.filter(task => task.payload?.teamId === team.id).length })),
+      { id: NO_TEAM, name: '未分配团队', count: dashboardTasks.filter(task => !teamOf(task)).length }
+    ];
+    $('requirementTeamFilter').hidden = !dashboardTeams.length;
+    $('requirementTeamFilterSelect').innerHTML = teamOptions.map(option => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.name)}（${option.count}）</option>`).join('');
+    $('requirementTeamFilterSelect').value = activeRequirementTeam;
+  }
+  // 阶段页签和各列只统计团队下拉选中的需求
+  const teamTasks = dashboardTasks.filter(inActiveRequirementTeam);
   if ($('requirementStatusTabs')) {
     $('requirementStatusTabs').innerHTML = ['全部', ...stages].map(stage => {
-      const count = stage === '全部' ? dashboardTasks.length : dashboardTasks.filter(task => getRequirementStage(task) === stage).length;
+      const count = stage === '全部' ? teamTasks.length : teamTasks.filter(task => getRequirementStage(task) === stage).length;
       return `<button class="role-tab ${stage === activeRequirementStatus ? 'active' : ''}" data-requirement-status="${escapeHtml(stage)}">${escapeHtml(stage)} <b>${count}</b></button>`;
     }).join('');
   }
   if (!$('requirementsWorkspace')) return;
   const visibleStages = activeRequirementStatus === '全部' ? stages : stages.filter(stage => stage === activeRequirementStatus);
   $('requirementsWorkspace').innerHTML = visibleStages.map(stage => {
-    const tasks = dashboardTasks.filter(task => getRequirementStage(task) === stage);
+    const tasks = teamTasks.filter(task => getRequirementStage(task) === stage);
     return `<section class="agile-column" data-stage="${escapeHtml(stage)}">
       <div class="agile-column-header"><div><strong>${escapeHtml(stage)}</strong><span>${tasks.length} 项需求</span></div>${stage === '需求登记' ? '<button class="agile-add-card" data-add-stage="需求登记" title="在需求登记新增需求">＋</button>' : ''}</div>
       <div class="agile-card-list" data-drop-stage="${escapeHtml(stage)}">
@@ -755,6 +773,7 @@ function renderRequirementsWorkspace() {
           const stageIndex = stages.indexOf(stage);
           const nextStage = stageIndex >= 0 && stageIndex < stages.length - 1 ? stages[stageIndex + 1] : '';
           const stageClass = `stage-color-${stageIndex + 1}`;
+          const team = teamOf(task);
           return `<article class="agile-card ${stageClass}" draggable="true" data-task-id="${escapeHtml(task.id)}">
             <button class="agile-card-menu-button" data-card-menu="${escapeHtml(task.id)}" title="操作">⋯</button>
             <div class="agile-card-menu ${openRequirementMenuId === task.id ? 'open' : ''}" data-card-menu-panel="${escapeHtml(task.id)}">
@@ -763,8 +782,11 @@ function renderRequirementsWorkspace() {
             </div>
             <strong class="agile-card-title" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</strong>
             <div class="agile-card-footer"><span class="agile-card-agent-label">跟进智能体</span><span class="agile-assignee" title="${escapeHtml(task.assignee_name || '未分配')}">${escapeHtml(task.assignee_name || '未分配')}</span></div>
-            ${task.status !== 'pending' ? `<span class="agile-status ${escapeHtml(taskBadge(task).className)}" title="${escapeHtml(taskBadge(task).label)}">${escapeHtml(taskBadge(task).label)}</span>` : ''}
-            ${nextStage ? `<button class="agile-next-button" data-next-stage="${escapeHtml(nextStage)}" title="流转到${escapeHtml(nextStage)}">${escapeHtml(nextStage)} →</button>` : ''}
+            <div class="agile-card-foot">
+              ${task.status !== 'pending' ? `<span class="agile-status ${escapeHtml(taskBadge(task).className)}" title="${escapeHtml(taskBadge(task).label)}">${escapeHtml(taskBadge(task).label)}</span>` : ''}
+              ${team ? `<span class="agile-team" title="所属团队：${escapeHtml(team.name)}">${escapeHtml(team.name)}</span>` : ''}
+              ${nextStage ? `<button class="agile-next-button" data-next-stage="${escapeHtml(nextStage)}" title="流转到${escapeHtml(nextStage)}">${escapeHtml(nextStage)} →</button>` : ''}
+            </div>
           </article>`;
         }).join('') : '<div class="agile-empty">拖拽需求到此列</div>'}
       </div>
@@ -779,6 +801,23 @@ $('requirementStatusTabs').addEventListener('click', event => {
   renderRequirementsWorkspace();
 });
 
+$('requirementTeamFilterSelect').addEventListener('change', event => {
+  activeRequirementTeam = event.target.value;
+  renderRequirementsWorkspace();
+});
+
+// 负责人选项：选了团队就只列该团队的成员，没选团队列全部智能体；
+// 当前负责人不在列表里时保留并标注，不会因为换了团队被悄悄清掉
+function requirementAssigneeOptions(teamId, currentAssigneeId) {
+  const option = (agent, note = '') => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.name)} · ${escapeHtml(agent.role_name || '未分配角色')}${agent.metadata?.canExecute ? ' · 可执行' : ''}${note}</option>`;
+  const team = dashboardTeams.find(item => item.id === teamId);
+  const candidates = team ? dashboardAgents.filter(agent => team.agentIds.includes(agent.id)) : dashboardAgents;
+  const kept = currentAssigneeId && !candidates.some(agent => agent.id === currentAssigneeId)
+    ? dashboardAgents.filter(agent => agent.id === currentAssigneeId).map(agent => option(agent, team ? '（不在该团队）' : ''))
+    : [];
+  return '<option value="">未分配</option>' + kept.join('') + candidates.map(agent => option(agent)).join('');
+}
+
 function openRequirementModal(stage = '需求登记', task = null) {
   $('requirementModalTitle').textContent = task ? '编辑需求' : '新增需求';
   $('requirementId').value = task?.id || '';
@@ -787,8 +826,12 @@ function openRequirementModal(stage = '需求登记', task = null) {
   $('requirementPriority').value = task?.priority || 'normal';
   $('requirementStage').innerHTML = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'].map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
   $('requirementStage').value = task ? getRequirementStage(task) : stage;
-  $('requirementAssignee').innerHTML = '<option value="">未分配</option>' + dashboardAgents.map(agent => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.name)} · ${escapeHtml(agent.role_name || '未分配角色')}${agent.metadata?.canExecute ? ' · 可执行' : ''}</option>`).join('');
-  $('requirementAssignee').value = task?.assigneeAgentId || task?.assignee_agent_id || '';
+  $('requirementTeam').innerHTML = '<option value="">未分配团队</option>' + dashboardTeams.map(team => `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)}</option>`).join('');
+  // 在某个团队页签下新增时，默认就属于这个团队；所属团队已被删除的需求按“未分配团队”显示
+  $('requirementTeam').value = task ? (teamOf(task)?.id || '') : dashboardTeams.some(team => team.id === activeRequirementTeam) ? activeRequirementTeam : '';
+  const assigneeId = task?.assigneeAgentId || task?.assignee_agent_id || '';
+  $('requirementAssignee').innerHTML = requirementAssigneeOptions($('requirementTeam').value, assigneeId);
+  $('requirementAssignee').value = assigneeId;
   $('requirementFormError').hidden = true;
   const isEditing = Boolean(task);
   $('requirementStageRow').hidden = !isEditing;
@@ -805,6 +848,11 @@ function closeRequirementModal() {
 }
 
 $('addRequirementButton').addEventListener('click', () => openRequirementModal());
+$('requirementTeam').addEventListener('change', () => {
+  const assigneeId = $('requirementAssignee').value;
+  $('requirementAssignee').innerHTML = requirementAssigneeOptions($('requirementTeam').value, assigneeId);
+  $('requirementAssignee').value = assigneeId;
+});
 $('closeRequirementModal').addEventListener('click', closeRequirementModal);
 $('cancelRequirementButton').addEventListener('click', closeRequirementModal);
 
@@ -826,7 +874,8 @@ $('requirementForm').addEventListener('submit', async event => {
       ...(existingTask?.payload || {}),
       stage,
       prdUrl: $('requirementPrdUrl').value.trim(),
-      forceTransfer: $('requirementForceTransfer').checked
+      forceTransfer: $('requirementForceTransfer').checked,
+      teamId: $('requirementTeam').value
     },
     // 重新排队时清掉上一次的执行结果
     ...(status === 'assigned' && existingTask && existingTask.status !== 'assigned' ? { result: null } : {})

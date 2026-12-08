@@ -113,6 +113,10 @@ Invoke-RestMethod -Method Get -Uri http://localhost:3999/api/overview
 
 执行任务等于让主服务遥控客户端所在的机器，所以客户端只在主服务设置了 `API_TOKEN` 时才执行，并且需要每台机器自行开启。配置方法和支持的智能体见 `client/README.md`。
 
+### 需求的所属团队
+
+需求可以设置所属团队，团队就是智能团队页“团队”页签里的智能体团队。所属团队保存在任务的 `payload.teamId` 里，选填；需求迭代看板上方可以按团队筛选，卡片上会显示团队名，选了团队后负责人只列出该团队的成员。团队被删除后，相关需求归入“未分配团队”。
+
 ### 访问控制
 
 接口默认不鉴权，且服务监听 `0.0.0.0`，请只在受信网络中这样使用。设置 `API_TOKEN` 后，除 `GET /api/health` 外的所有接口都需要携带 `Authorization: Bearer <token>`（或 `x-api-token`）：管理页面首次访问时会要求输入令牌，客户端在 `.env` 中配置同一个 `API_TOKEN`。
