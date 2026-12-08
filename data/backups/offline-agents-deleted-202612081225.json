@@ -1,0 +1,354 @@
+{
+  "exportedAt": "2026-12-08T12:25:24.898Z",
+  "note": "这些是客户端上报的“已安装但未运行”的本机智能体，已从 LiteFlow 主服务删除。客户端仍在运行并上报，删除后可能很快被重新创建。",
+  "records": [
+    {
+      "id": "agent_33e88bb5-89c6-4235-8432-20896999432d",
+      "name": "GitHub Copilot@90J00Y259129",
+      "description": "本机智能体 · GitHub Copilot · win32",
+      "status": "offline",
+      "role_id": null,
+      "metadata": {
+        "source": "report",
+        "agentName": "GitHub Copilot",
+        "version": "",
+        "path": "",
+        "hostname": "90J00Y259129",
+        "platform": "win32",
+        "canExecute": false
+      },
+      "created_at": "2026-12-08T07:54:30.631Z",
+      "updated_at": "2026-12-08T12:25:23.498Z",
+      "health_url": "",
+      "is_active": 0,
+      "last_health_check": null,
+      "health_message": "",
+      "probe_method": "GET",
+      "probe_timeout_ms": 5000,
+      "expected_status": 200,
+      "health_status_code": null,
+      "health_latency_ms": null,
+      "skills": [],
+      "mcp_servers": "[]",
+      "token_usage": "{\"input\":0,\"output\":0,\"total\":0}",
+      "current_task_id": null,
+      "last_heartbeat_at": "2026-12-08T12:25:23.498Z",
+      "report_key": "90J00Y259129:copilot",
+      "role_name": null,
+      "roleId": null,
+      "healthUrl": "",
+      "isActive": false,
+      "probeMethod": "GET",
+      "probeHeaders": {},
+      "probeTimeoutMs": 5000,
+      "expectedStatus": 200,
+      "lastHeartbeatAt": "2026-12-08T12:25:23.498Z",
+      "mcpServers": [],
+      "tokenUsage": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "currentTaskId": null
+    },
+    {
+      "id": "agent_cf7d8c85-3b6e-4598-a6cf-158db6c7d75f",
+      "name": "Claude Code@904CE610B5GR",
+      "description": "本机智能体 · Claude Code · win32",
+      "status": "offline",
+      "role_id": null,
+      "metadata": {
+        "source": "report",
+        "agentName": "Claude Code",
+        "version": "",
+        "path": "",
+        "hostname": "904CE610B5GR",
+        "platform": "win32",
+        "canExecute": false
+      },
+      "created_at": "2026-12-08T10:54:34.140Z",
+      "updated_at": "2026-12-08T12:25:22.784Z",
+      "health_url": "",
+      "is_active": 0,
+      "last_health_check": null,
+      "health_message": "",
+      "probe_method": "GET",
+      "probe_timeout_ms": 5000,
+      "expected_status": 200,
+      "health_status_code": null,
+      "health_latency_ms": null,
+      "skills": [
+        {
+          "name": "internal-browser-session",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-approval",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-apps",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-attendance",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-base",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-calendar",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-contact",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-doc",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-drive",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-event",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-im",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-mail",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-markdown",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-meeting",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-minutes",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-note",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-okr",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-openapi-explorer",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-shared",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-sheets",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-skill-maker",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-slides",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-task",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-vc",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-vc-agent",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-whiteboard",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-wiki",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-workflow-meeting-summary",
+          "description": "",
+          "status": "available"
+        },
+        {
+          "name": "lark-workflow-standup-report",
+          "description": "",
+          "status": "available"
+        }
+      ],
+      "mcp_servers": "[]",
+      "token_usage": "{\"input\":0,\"output\":0,\"total\":0}",
+      "current_task_id": null,
+      "last_heartbeat_at": "2026-12-08T12:25:22.784Z",
+      "report_key": "904CE610B5GR:claude-code",
+      "role_name": null,
+      "roleId": null,
+      "healthUrl": "",
+      "isActive": false,
+      "probeMethod": "GET",
+      "probeHeaders": {},
+      "probeTimeoutMs": 5000,
+      "expectedStatus": 200,
+      "lastHeartbeatAt": "2026-12-08T12:25:22.784Z",
+      "mcpServers": [],
+      "tokenUsage": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "currentTaskId": null
+    },
+    {
+      "id": "agent_68e33734-1b06-4082-ba20-ea4b82022ab9",
+      "name": "Cursor@904CE610B5GR",
+      "description": "本机智能体 · Cursor · win32",
+      "status": "offline",
+      "role_id": null,
+      "metadata": {
+        "source": "report",
+        "agentName": "Cursor",
+        "version": "",
+        "path": "",
+        "hostname": "904CE610B5GR",
+        "platform": "win32",
+        "canExecute": false
+      },
+      "created_at": "2026-12-08T10:54:34.140Z",
+      "updated_at": "2026-12-08T12:25:22.784Z",
+      "health_url": "",
+      "is_active": 0,
+      "last_health_check": null,
+      "health_message": "",
+      "probe_method": "GET",
+      "probe_timeout_ms": 5000,
+      "expected_status": 200,
+      "health_status_code": null,
+      "health_latency_ms": null,
+      "skills": [],
+      "mcp_servers": "[{\"name\":\"carbin-example\",\"endpoint\":\"\",\"status\":\"unknown\"}]",
+      "token_usage": "{\"input\":0,\"output\":0,\"total\":0}",
+      "current_task_id": null,
+      "last_heartbeat_at": "2026-12-08T12:25:22.784Z",
+      "report_key": "904CE610B5GR:cursor",
+      "role_name": null,
+      "roleId": null,
+      "healthUrl": "",
+      "isActive": false,
+      "probeMethod": "GET",
+      "probeHeaders": {},
+      "probeTimeoutMs": 5000,
+      "expectedStatus": 200,
+      "lastHeartbeatAt": "2026-12-08T12:25:22.784Z",
+      "mcpServers": [
+        {
+          "name": "carbin-example",
+          "endpoint": "",
+          "status": "unknown"
+        }
+      ],
+      "tokenUsage": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "currentTaskId": null
+    },
+    {
+      "id": "agent_be030caf-24d5-4951-a837-272b446f6a74",
+      "name": "GitHub Copilot@904CE610B5GR",
+      "description": "本机智能体 · GitHub Copilot · win32",
+      "status": "offline",
+      "role_id": null,
+      "metadata": {
+        "source": "report",
+        "agentName": "GitHub Copilot",
+        "version": "",
+        "path": "",
+        "hostname": "904CE610B5GR",
+        "platform": "win32",
+        "canExecute": false
+      },
+      "created_at": "2026-12-08T10:54:34.140Z",
+      "updated_at": "2026-12-08T12:25:22.784Z",
+      "health_url": "",
+      "is_active": 0,
+      "last_health_check": null,
+      "health_message": "",
+      "probe_method": "GET",
+      "probe_timeout_ms": 5000,
+      "expected_status": 200,
+      "health_status_code": null,
+      "health_latency_ms": null,
+      "skills": [],
+      "mcp_servers": "[]",
+      "token_usage": "{\"input\":0,\"output\":0,\"total\":0}",
+      "current_task_id": null,
+      "last_heartbeat_at": "2026-12-08T12:25:22.784Z",
+      "report_key": "904CE610B5GR:copilot",
+      "role_name": null,
+      "roleId": null,
+      "healthUrl": "",
+      "isActive": false,
+      "probeMethod": "GET",
+      "probeHeaders": {},
+      "probeTimeoutMs": 5000,
+      "expectedStatus": 200,
+      "lastHeartbeatAt": "2026-12-08T12:25:22.784Z",
+      "mcpServers": [],
+      "tokenUsage": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "currentTaskId": null
+    }
+  ]
+}

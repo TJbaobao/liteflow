@@ -1,0 +1,195 @@
+{
+  "exportedAt": "2026-12-08T12:18:18.911Z",
+  "note": "这些任务是运行工作流“中东需求迭代流程”时生成的，已从 LiteFlow 主服务删除。要恢复，可按 records 里的 title、description、status、priority、roleId、payload 逐条调用 POST /api/tasks。",
+  "records": [
+    {
+      "id": "task_ba1ca115-fb58-42d1-9935-72290bc67921",
+      "title": "中东需求迭代流程 · Step 1",
+      "description": "需求登记",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_1",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_0497f5e9-de1f-411a-93c3-2cd76b5efc26",
+      "title": "中东需求迭代流程 · Step 2",
+      "description": "需求澄清",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_2",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_c441b6ca-a0d0-4336-bbf8-70f94d83d460",
+      "title": "中东需求迭代流程 · Step 3",
+      "description": "PRD待评审",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_3",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_2bb397ee-e01e-434a-97c0-e2bf526ced74",
+      "title": "中东需求迭代流程 · Step 4",
+      "description": "待开发",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_4",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_be39faf0-a151-4866-9035-71fb3f7450c8",
+      "title": "中东需求迭代流程 · Step 5",
+      "description": "开发中",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_5",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_0ef9aee1-982d-4c9a-93bd-ed3ba24c265c",
+      "title": "中东需求迭代流程 · Step 6",
+      "description": "待测试",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_6",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_25f830c3-fb28-40ff-bdc2-2eca90e4373d",
+      "title": "中东需求迭代流程 · Step 7",
+      "description": "待验收",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_7",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_ee2e9809-937d-4ee0-bb6e-cf44aea50ae6",
+      "title": "中东需求迭代流程 · Step 8",
+      "description": "待回归",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_8",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "id": "task_ff25fe17-4624-48b8-9b60-57763364d7b5",
+      "title": "中东需求迭代流程 · Step 9",
+      "description": "已发布",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "workflowId": "workflow_06fb37e4-4dfd-49d5-b44b-e4518fb126fd",
+        "stepId": "step_9",
+        "resourceIds": []
+      },
+      "result": null,
+      "created_at": "2026-12-08T12:16:06.451Z",
+      "updated_at": "2026-12-08T12:16:06.451Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    }
+  ]
+}

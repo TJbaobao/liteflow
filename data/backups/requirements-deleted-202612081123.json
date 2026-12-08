@@ -1,0 +1,85 @@
+{
+  "exportedAt": "2026-12-08T11:23:25.584Z",
+  "note": "这些需求已从 LiteFlow 主服务删除。要恢复，可按 records 里的字段逐条调用 POST /api/tasks。",
+  "records": [
+    {
+      "title": "??????????",
+      "description": "??????????",
+      "status": "pending",
+      "priority": "high",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "stage": "????",
+        "forceTransfer": true
+      },
+      "result": null,
+      "created_at": "2026-12-08T01:54:22.356Z",
+      "updated_at": "2026-12-08T01:54:22.356Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "title": "增加退件次数",
+      "description": "",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": "agent_78cc2e24-8472-459e-a089-e00887e2d50f",
+      "role_id": null,
+      "payload": {
+        "stage": "需求登记",
+        "prdUrl": "https://jtexpress.feishu.cn/wiki/SU7EwhW1RiSU0NkRjalcJZKKnCg",
+        "forceTransfer": true
+      },
+      "result": null,
+      "created_at": "2026-12-07T12:22:23.751Z",
+      "updated_at": "2026-12-08T02:31:02.538Z",
+      "assignee_name": "Research Alpha",
+      "role_name": null,
+      "assigneeAgentId": "agent_78cc2e24-8472-459e-a089-e00887e2d50f",
+      "roleId": null
+    },
+    {
+      "title": "增加退件次数",
+      "description": "11",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "stage": "需求登记",
+        "prdUrl": "",
+        "forceTransfer": false
+      },
+      "result": null,
+      "created_at": "2026-12-08T02:31:45.880Z",
+      "updated_at": "2026-12-08T02:31:45.880Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    },
+    {
+      "title": "增加退件次数",
+      "description": "123123",
+      "status": "pending",
+      "priority": "normal",
+      "assignee_agent_id": null,
+      "role_id": null,
+      "payload": {
+        "stage": "需求澄清",
+        "prdUrl": "https://jtexpress.feishu.cn/wiki/SU7EwhW1RiSU0NkRjalcJZKKnCg",
+        "forceTransfer": true
+      },
+      "result": null,
+      "created_at": "2026-12-08T02:33:42.080Z",
+      "updated_at": "2026-12-08T05:30:58.908Z",
+      "assignee_name": null,
+      "role_name": null,
+      "assigneeAgentId": null,
+      "roleId": null
+    }
+  ]
+}
