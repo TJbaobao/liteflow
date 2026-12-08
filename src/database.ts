@@ -123,10 +123,15 @@ for (const [column, definition] of [
   ['skills', "TEXT NOT NULL DEFAULT '[]'"],
   ['mcp_servers', "TEXT NOT NULL DEFAULT '[]'"],
   ['token_usage', "TEXT NOT NULL DEFAULT '{\"input\":0,\"output\":0,\"total\":0}'"],
-  ['current_task_id', 'TEXT']
+  ['current_task_id', 'TEXT'],
+  ['last_heartbeat_at', 'TEXT'],
+  ['report_key', 'TEXT']
 ] as Array<[string, string]>) {
   if (!existingProbeColumns.has(column)) db.exec(`ALTER TABLE agents ADD COLUMN ${column} ${definition}`);
 }
+
+// 客户端主动上报的智能体按“主机名:智能体标识”唯一，重复上报只更新同一条记录
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_report_key ON agents(report_key) WHERE report_key IS NOT NULL');
 
 const allowedRoles = [
   { id: 'role_product', name: '产品', description: '需求分析、产品规划与验收', permissions: ['需求管理', '产品规划', '验收评审'] },

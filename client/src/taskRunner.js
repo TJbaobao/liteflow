@@ -1,0 +1,168 @@
+import { execFile, spawn } from 'node:child_process';
+import { AGENT_CATALOG, findOnPath } from './localAgents.js';
+
+export const EXEC_PERMISSIONS = ['readonly', 'workspace', 'full'];
+const HEAD_CHARS = 8 * 1024;
+const TAIL_CHARS = 92 * 1024;
+const SUMMARY_CHARS = 16 * 1024;
+const MAX_PROMPT_CHARS = 200 * 1024;
+const ANSI_PATTERN = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u001b\u007f]*(?:\u001b\\|\u007f)?/g;
+
+// 支持非交互执行的智能体及其参数。提示词一律通过标准输入传入，任务内容不会出现在命令行里。
+// 只有 Codex 实测过；Gemini CLI 和 Qwen Code 的参数来自官方文档，尚未实测。
+export const EXEC_SPECS = {
+  // exec 模式没有交互审批，超出沙箱的命令会直接失败；--color never 让输出不带颜色控制符
+  codex: {
+    args: ({ workdir, permission }) => [
+      'exec', '-', '--cd', workdir, '--skip-git-repo-check', '--color', 'never',
+      ...(permission === 'full' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', permission === 'readonly' ? 'read-only' : 'workspace-write'])
+    ]
+  },
+  gemini: {
+    args: ({ permission }) => ['--output-format', 'text', '--approval-mode', { readonly: 'plan', workspace: 'auto_edit', full: 'yolo' }[permission]]
+  },
+  qwen: {
+    args: ({ permission }) => ['--output-format', 'text', '--approval-mode', { readonly: 'plan', workspace: 'auto-edit', full: 'yolo' }[permission]]
+  }
+};
+
+export function supportsExec(agentKey) {
+  return Boolean(EXEC_SPECS[agentKey]);
+}
+
+export function buildPrompt(task) {
+  const payload = task.payload || {};
+  const lines = ['请在当前工作目录中完成下面的任务。', '', '【任务标题】', task.title || '', '', '【任务描述】', task.description || '（无）'];
+  if (payload.stage) lines.push('', '【需求阶段】', String(payload.stage));
+  if (payload.prdUrl) lines.push('', '【PRD 链接】', String(payload.prdUrl));
+  lines.push('', '【要求】', '1. 直接动手完成，不要只给出建议或步骤。', '2. 只在当前工作目录内改动文件。', '3. 回复的第一行必须写「【结果】完成」或「【结果】未完成」，如实填写；没有做到的任务不要写成完成。', '4. 最后用中文简要汇报：做了什么、改动了哪些文件、如何验证、还有哪些没有完成。');
+  return lines.join('\n').slice(0, MAX_PROMPT_CHARS);
+}
+
+// 智能体正常退出不代表任务做成了（写不了文件时它也会以 0 退出），所以约定它在回复第一行报告结果。
+// 没有按约定写时返回空字符串，退回按退出码判断
+export function reportedOutcome(text) {
+  return /^\s*【结果】\s*(未完成|完成)/.exec(text || '')?.[1] || '';
+}
+
+// 这个智能体能不能在本机执行；不能时返回原因，能时返回空字符串
+export function execProblem(agentKey) {
+  const entry = AGENT_CATALOG.find(item => item.key === agentKey);
+  if (!entry) return `未知的智能体：${agentKey}`;
+  if (!supportsExec(agentKey)) return `${entry.name} 暂不支持自动执行`;
+  if (!entry.commands.some(name => findOnPath(name))) return `本机找不到 ${entry.commands.join(' 或 ')} 命令`;
+  return '';
+}
+
+// Windows 上 npm 安装的命令是 .cmd 包装脚本，只能经 cmd.exe 启动。这里传入的只有固定参数和本地路径
+// （提示词走标准输入），每一项都用双引号包住；结尾的反斜杠要写成两个，否则会被当成转义符。
+function launch(command, args, options) {
+  if (process.platform !== 'win32' || !/\.(cmd|bat)$/i.test(command)) return spawn(command, args, options);
+  const quote = value => `"${String(value).replace(/(\\+)$/, '$1$1')}"`;
+  const line = [command, ...args].map(quote).join(' ');
+  return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { ...options, windowsVerbatimArguments: true });
+}
+
+// 结束整个进程树：智能体会再启动子进程，只结束它自己会留下残余
+function killTree(child) {
+  if (!child.pid) return;
+  if (process.platform === 'win32') {
+    execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => {});
+    return;
+  }
+  try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch { /* 进程已经退出 */ } }
+  setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 进程已经退出 */ } }, 5000).unref();
+}
+
+// 只保留输出的开头和结尾，中间部分丢弃，避免长时间执行的日志撑爆主服务的请求体
+function createCapture() {
+  let head = '';
+  let tail = '';
+  let total = 0;
+  return {
+    push(text) {
+      total += text.length;
+      if (head.length < HEAD_CHARS) head = (head + text).slice(0, HEAD_CHARS);
+      tail = (tail + text).slice(-TAIL_CHARS);
+    },
+    text() {
+      const kept = head.length + tail.length - total;
+      if (kept <= 0) return total > head.length + tail.length ? `${head}\n[… 已省略中间的输出 …]\n${tail}` : head + tail;
+      return head + tail.slice(kept);
+    },
+    total: () => total
+  };
+}
+
+const stripAnsi = text => text.replace(ANSI_PATTERN, '');
+
+// 执行一个任务并返回结果。reason：exit 进程正常结束，timeout 超时，aborted 被中止（signal 触发），error 没能启动
+export function runAgent({ agentKey, prompt, workdir, permission, timeoutMs, signal }) {
+  const entry = AGENT_CATALOG.find(item => item.key === agentKey);
+  return new Promise(resolve => {
+    const startedAt = new Date().toISOString();
+    const started = Date.now();
+    const base = { executor: agentKey, executorName: entry?.name || agentKey, startedAt };
+    const problem = execProblem(agentKey);
+    if (problem) {
+      resolve({ ...base, finishedAt: startedAt, durationMs: 0, reason: 'error', error: problem, exitCode: null, reported: '', summary: '', output: '', outputChars: 0, truncated: false });
+      return;
+    }
+    const command = entry.commands.map(name => findOnPath(name)).find(Boolean);
+    const output = createCapture();
+    const stdout = createCapture();
+    let child;
+    try {
+      child = launch(command, EXEC_SPECS[agentKey].args({ workdir, permission }), { cwd: workdir, env: process.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+    } catch (error) {
+      resolve({ ...base, finishedAt: new Date().toISOString(), durationMs: Date.now() - started, reason: 'error', error: error instanceof Error ? error.message : String(error), exitCode: null, reported: '', summary: '', output: '', outputChars: 0, truncated: false });
+      return;
+    }
+    let settled = false;
+    let stopReason = '';
+    const finish = outcome => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(outcome);
+    };
+    const stop = reason => {
+      if (stopReason || settled) return;
+      stopReason = reason;
+      killTree(child);
+    };
+    const onAbort = () => stop('aborted');
+    const timer = setTimeout(() => stop('timeout'), timeoutMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    // 标准输出只有智能体最后的回复（Codex）或主要结果，进度信息走标准错误，两者合起来作为完整输出
+    child.stdout.on('data', text => { stdout.push(text); output.push(text); });
+    child.stderr.on('data', text => output.push(text));
+    // 提示词通过标准输入传入。进程不读输入或提前退出时写入会报错，可以忽略
+    child.stdin.on('error', () => {});
+    child.stdin.end(prompt);
+
+    child.on('error', error => finish({ ...base, finishedAt: new Date().toISOString(), durationMs: Date.now() - started, reason: 'error', error: error instanceof Error ? error.message : String(error), exitCode: null, reported: '', summary: '', output: stripAnsi(output.text()), outputChars: output.total(), truncated: output.total() > HEAD_CHARS + TAIL_CHARS }));
+    child.on('close', (code, exitSignal) => {
+      const summaryText = stripAnsi(stdout.text()).trim();
+      finish({
+        ...base,
+        finishedAt: new Date().toISOString(),
+        durationMs: Date.now() - started,
+        reason: stopReason || 'exit',
+        error: '',
+        exitCode: code,
+        exitSignal: exitSignal || '',
+        reported: reportedOutcome(summaryText),
+        summary: summaryText.length > SUMMARY_CHARS ? `[… 前面部分已省略 …]\n${summaryText.slice(-SUMMARY_CHARS)}` : summaryText,
+        output: stripAnsi(output.text()),
+        outputChars: output.total(),
+        truncated: output.total() > HEAD_CHARS + TAIL_CHARS
+      });
+    });
+  });
+}

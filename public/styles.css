@@ -36,6 +36,7 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .item-main { min-width: 0; flex: 1; }.item-main strong { display: block; font-size: 13px; }.item-main span { color: var(--muted); font-size: 11px; }
 .pill { border-radius: 20px; padding: 5px 8px; background: #edf7f1; color: #3a9662; font-size: 10px; }
 .pill.offline { background: #f1f2f5; color: #8992a3; }.pill.busy { background: #fff1df; color: #c17c31; }.pill.running { background: #e8f2fd; color: #4388c9; }
+.pill.pending, .pill.assigned { background: #e8f2fd; color: #4388c9; }.pill.completed { background: #edf7f1; color: #3a9662; }.pill.failed { background: #fff1f1; color: #a94b4b; }.pill.cancelled { background: #f1f2f5; color: #8992a3; }
 .empty, .loading { color: var(--muted); text-align: center; padding: 50px 10px; font-size: 12px; }
 .error-banner { background: #fff1f1; color: #a94b4b; border: 1px solid #f4cccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; }
 .panel-actions { display:flex; align-items:center; gap:8px; }
@@ -213,7 +214,7 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .agile-add-card { width:26px;height:26px;border:0;border-radius:6px;background:white;color:#69738a;cursor:pointer;font-size:15px; }
 .agile-card-list { display:grid;gap:8px;min-height:450px;border-radius:8px;transition:.15s; }
 .agile-card-list.drag-over { background:#e2def8;box-shadow:inset 0 0 0 2px #b9b2df; }
-.agile-card { height:112px;min-height:112px;display:flex;flex-direction:column;justify-content:flex-start;gap:8px;border:1px solid #e5e9f1;border-radius:8px;padding:10px;box-shadow:0 2px 7px rgba(23,32,51,.04);cursor:pointer; }
+.agile-card { position:relative;height:112px;min-height:112px;display:flex;flex-direction:column;justify-content:flex-start;gap:8px;border:1px solid #e5e9f1;border-radius:8px;padding:10px;box-shadow:0 2px 7px rgba(23,32,51,.04);cursor:pointer; }
 .stage-color-1 { background:#eef5ff;border-left:3px solid #78a7d2; }
 .stage-color-2 { background:#f1efff;border-left:3px solid #8c82d8; }
 .stage-color-3 { background:#fff5df;border-left:3px solid #dfa94d; }
@@ -240,4 +241,21 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .agile-card-menu { display:none;position:absolute;z-index:5;top:34px;right:7px;width:105px;background:white;border:1px solid #dde2ec;border-radius:8px;padding:4px;box-shadow:0 8px 24px rgba(23,32,51,.14); }
 .agile-card-menu.open { display:grid;gap:2px; }
 .agile-card-menu button { border:0;border-radius:5px;background:white;color:#69738a;text-align:left;padding:7px 8px;font-size:10px;cursor:pointer; }
-.agile-card-menu button:hover { background:#f1f3f8;color:#172033; }
+.agile-card-menu button:hover:not(:disabled) { background:#f1f3f8;color:#172033; }
+.agile-card-menu button:disabled { color:#b6bdc9;cursor:not-allowed; }
+/* 卡片左下角的执行状态；右下角是“流转到下一阶段”按钮 */
+.agile-status { position:absolute;left:10px;bottom:9px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:10px;padding:2px 7px;font-size:9px;line-height:14px; }
+.agile-status.assigned { background:#e8f2fd;color:#4388c9; }.agile-status.running { background:#fff1df;color:#c17c31; }.agile-status.completed { background:#edf7f1;color:#3a9662; }.agile-status.failed { background:#fff1f1;color:#a94b4b; }.agile-status.cancelled { background:#f1f2f5;color:#8992a3; }
+#requirementModal .modal-card { max-height:calc(100vh - 40px);overflow-y:auto; }
+.requirement-result { display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px;background:#f8f9fc; }
+.requirement-result[hidden] { display:none!important; }
+.requirement-result-head { display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#69738a;font-size:12px; }
+.requirement-result-summary { white-space:pre-wrap;word-break:break-word;max-height:220px;overflow-y:auto;font-size:12px;line-height:1.6;color:var(--text);background:white;border:1px solid var(--line);border-radius:8px;padding:10px 11px; }
+.requirement-result details { color:#69738a;font-size:12px; }
+.requirement-result summary { cursor:pointer; }
+.requirement-result pre { white-space:pre-wrap;word-break:break-word;max-height:260px;overflow-y:auto;font-size:11px;line-height:1.55;background:white;border:1px solid var(--line);border-radius:8px;padding:10px 11px;margin:8px 0 0; }
+#tokenModal { z-index:40; }
+.token-modal-card { width:min(380px,100%); }
+#tokenForm { display:grid;gap:14px;padding:20px; }
+#tokenForm label { display:grid;gap:7px;color:#69738a;font-size:12px; }
+#tokenForm input { width:100%;border:1px solid #dde2ec;border-radius:8px;padding:10px 11px;font:inherit;color:var(--text);background:white; }

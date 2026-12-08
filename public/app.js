@@ -12,6 +12,9 @@ let selectedTeamWorkflowIds = new Set();
 let dashboardTasks = [];
 let activeRequirementStatus = '全部';
 let openRequirementMenuId = '';
+let draggingTaskId = '';
+let tokenRequest = null;
+let tokenResolve = null;
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]);
@@ -21,8 +24,50 @@ function itemMarkup(icon, title, subtitle, pill, pillClass = '') {
   return `<div class="list-item"><div class="item-avatar">${escapeHtml(icon)}</div><div class="item-main"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(subtitle)}</span></div><span class="pill ${pillClass}">${escapeHtml(pill)}</span></div>`;
 }
 
+const tokenKey = 'liteflowToken';
+let tokenValue = '';
+try { tokenValue = localStorage.getItem(tokenKey) || ''; } catch {}
+
+// 存储不可用时令牌只保留在内存中，本次页面仍然可用
+function writeToken(value) {
+  tokenValue = value;
+  try { localStorage.setItem(tokenKey, value); } catch {}
+}
+
+// 服务端设置 API_TOKEN 后接口会返回 401：弹出令牌输入框，提交后自动重试原请求
+function requestToken() {
+  if (!tokenRequest) {
+    $('tokenFormError').hidden = !tokenValue;
+    $('tokenInput').value = '';
+    $('tokenModal').classList.add('open');
+    $('tokenModal').setAttribute('aria-hidden', 'false');
+    $('tokenInput').focus();
+    tokenRequest = new Promise(resolve => { tokenResolve = resolve; });
+  }
+  return tokenRequest;
+}
+
+$('tokenForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const value = $('tokenInput').value.trim();
+  if (!value) return;
+  writeToken(value);
+  $('tokenModal').classList.remove('open');
+  $('tokenModal').setAttribute('aria-hidden', 'true');
+  tokenRequest = null;
+  tokenResolve(value);
+});
+
+async function apiFetch(path, options = {}) {
+  for (;;) {
+    const response = await fetch(path, tokenValue ? { ...options, headers: { ...options.headers, Authorization: `Bearer ${tokenValue}` } } : options);
+    if (response.status !== 401) return response;
+    await requestToken();
+  }
+}
+
 async function fetchJson(path) {
-  const response = await fetch(path);
+  const response = await apiFetch(path);
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   return response.json();
 }
@@ -52,16 +97,13 @@ async function loadDashboard() {
     if ($('agentCountLabel')) $('agentCountLabel').textContent = agents.length;
     if ($('agentsList')) $('agentsList').innerHTML = agents.length ? agents.map(agentMarkup).join('') : '<div class="empty">暂无智能体</div>';
     if ($('taskCountLabel')) $('taskCountLabel').textContent = tasks.length;
-    if ($('tasksList')) $('tasksList').innerHTML = tasks.length ? tasks.map(task => itemMarkup('任务', task.title, task.assignee_name || task.role_name || '未分配', task.status || 'pending', task.status || '')).join('') : '<div class="empty">暂无任务</div>';
+    if ($('tasksList')) $('tasksList').innerHTML = tasks.length ? tasks.map(task => itemMarkup('任务', task.title, task.assignee_name || task.role_name || '未分配', taskBadge(task).label, taskBadge(task).className)).join('') : '<div class="empty">暂无任务</div>';
     if ($('resourceCountLabel')) $('resourceCountLabel').textContent = resources.length;
     if ($('resourcesList')) $('resourcesList').innerHTML = resources.length ? resources.map(resource => itemMarkup('资源', resource.name, `${resource.type} · ${resource.scope}`, resource.scope)).join('') : '<div class="empty">暂无共享资源</div>';
     if ($('workflowCountLabel')) $('workflowCountLabel').textContent = workflows.length;
     if ($('workflowsList')) $('workflowsList').innerHTML = workflows.length ? workflows.map(workflow => itemMarkup('流程', workflow.name, workflow.description || '未填写描述', workflow.status)).join('') : '<div class="empty">暂无工作流</div>';
 
-    if ($('workflowStatusTabs') && $('workflowsWorkspace')) {
-      renderWorkflowTabs();
-      renderWorkflowsWorkspace();
-    }
+    renderActivePage();
   } catch (error) {
     $('serviceStatus').textContent = '连接失败';
     document.querySelectorAll('.list-content').forEach(element => {
@@ -116,11 +158,11 @@ $('agentsList').addEventListener('click', async event => {
   const healthId = event.target.dataset.health;
   if (editId) openAgentModal(await fetchJson(`/api/agents/${encodeURIComponent(editId)}`));
   if (deleteId && confirm('确定删除这个智能体吗？')) {
-    const response = await fetch(`/api/agents/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
+    const response = await apiFetch(`/api/agents/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
     if (response.ok) await loadDashboard();
   }
   if (healthId) {
-    const response = await fetch(`/api/agents/${encodeURIComponent(healthId)}/health`, { method: 'POST' });
+    const response = await apiFetch(`/api/agents/${encodeURIComponent(healthId)}/health`, { method: 'POST' });
     if (!response.ok) alert('健康探测失败');
     await loadDashboard();
   }
@@ -142,17 +184,16 @@ $('agentForm').addEventListener('submit', async event => {
     name: $('agentName').value.trim(),
     description: $('agentDescription').value.trim(),
     status: $('agentStatus').value,
-    roleId: $('agentRole').value || undefined,
+    roleId: $('agentRole').value,
     healthUrl: $('agentHealthUrl').value.trim(),
     isActive: $('agentIsActive').checked,
     probeMethod: $('agentProbeMethod').value,
     probeHeaders,
     probeTimeoutMs: Number($('agentProbeTimeout').value),
-    expectedStatus: Number($('agentExpectedStatus').value),
-    metadata: {}
+    expectedStatus: Number($('agentExpectedStatus').value)
   };
   try {
-    const response = await fetch(id ? `/api/agents/${encodeURIComponent(id)}` : '/api/agents', {
+    const response = await apiFetch(id ? `/api/agents/${encodeURIComponent(id)}` : '/api/agents', {
       method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
     if (!response.ok) throw new Error((await response.json()).error || '保存失败');
@@ -184,10 +225,10 @@ function renderAgentWorkspace() {
       : dashboardAgents.filter(agent => (agent.role_name || '') === activeAgentRole);
   $('agentsWorkspace').innerHTML = filtered.length ? filtered.map(agent => {
     const token = agent.tokenUsage?.total ?? 0;
-    const taskCount = agent.status === 'busy' ? '处理中' : '空闲';
+    const taskLabel = agent.currentTaskId ? '处理中' : '空闲';
     const skillsCount = agent.skills?.length ?? 0;
     const mcpCount = agent.mcpServers?.length ?? 0;
-    return `<article class="agent-card" data-agent-id="${escapeHtml(agent.id)}"><div class="agent-card-head"><div class="item-avatar">${escapeHtml((agent.name || 'A').slice(0, 2).toUpperCase())}</div><div class="agent-card-name"><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.role_name || '未分配角色')}</span></div><span class="pill ${agent.status || 'offline'}">${escapeHtml(agent.status || 'offline')}</span></div><div class="agent-card-metrics"><div><span>当前任务</span><strong>${escapeHtml(taskCount)}</strong></div><div><span>Token</span><strong>${token.toLocaleString()}</strong></div><div><span>Skills / MCP</span><strong>${skillsCount} / ${mcpCount}</strong></div></div></article>`;
+    return `<article class="agent-card" data-agent-id="${escapeHtml(agent.id)}"><div class="agent-card-head"><div class="item-avatar">${escapeHtml((agent.name || 'A').slice(0, 2).toUpperCase())}</div><div class="agent-card-name"><strong>${escapeHtml(agent.name)}</strong><span>${escapeHtml(agent.role_name || '未分配角色')}</span></div><span class="pill ${agent.status || 'offline'}">${escapeHtml(agent.status || 'offline')}</span></div><div class="agent-card-metrics"><div><span>当前任务</span><strong>${escapeHtml(taskLabel)}</strong></div><div><span>Token</span><strong>${token.toLocaleString()}</strong></div><div><span>Skills / MCP</span><strong>${skillsCount} / ${mcpCount}</strong></div></div></article>`;
   }).join('') : '<div class="empty">该角色暂无智能体</div>';
 }
 
@@ -210,34 +251,11 @@ function closeAgentDetail() {
 
 function showMainSection(sectionId) {
   document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.getAttribute('href') === `#${sectionId}`));
-  const agentsPage = $('agents-page');
-  const workflowsPage = $('workflows-page');
-  const requirementsPage = $('requirements-page');
-  if (sectionId === 'agents-page') {
-    document.querySelector('#overview').hidden = true;
-    agentsPage.hidden = false;
-    workflowsPage.hidden = true;
-    requirementsPage.hidden = true;
-    renderRoleTabs();
-    renderAgentWorkspace();
-    if (activeAgentView === 'teams') loadTeams().catch(error => alert(error.message));
-  } else if (sectionId === 'workflows-page') {
-    document.querySelector('#overview').hidden = true;
-    agentsPage.hidden = true;
-    workflowsPage.hidden = false;
-    requirementsPage.hidden = true;
-  } else if (sectionId === 'requirements-page') {
-    document.querySelector('#overview').hidden = true;
-    agentsPage.hidden = true;
-    workflowsPage.hidden = true;
-    requirementsPage.hidden = false;
-    renderRequirementsWorkspace();
-  } else {
-    document.querySelector('#overview').hidden = false;
-    agentsPage.hidden = true;
-    workflowsPage.hidden = true;
-    requirementsPage.hidden = true;
-  }
+  const isOverview = !['agents-page', 'workflows-page', 'requirements-page'].includes(sectionId);
+  document.querySelector('#overview').hidden = !isOverview;
+  $('agents-page').hidden = sectionId !== 'agents-page';
+  $('workflows-page').hidden = sectionId !== 'workflows-page';
+  $('requirements-page').hidden = sectionId !== 'requirements-page';
   const pageTitles = {
     overview: '智能体组织中心',
     'agents-page': '智能体组织',
@@ -245,6 +263,20 @@ function showMainSection(sectionId) {
     'requirements-page': '需求迭代'
   };
   $('pageTitle').textContent = pageTitles[sectionId] || '智能体组织中心';
+  renderActivePage();
+}
+
+function renderActivePage() {
+  if (!$('agents-page').hidden) {
+    renderRoleTabs();
+    renderAgentWorkspace();
+    if (activeAgentView === 'teams') loadTeams().catch(error => alert(error.message));
+  }
+  if (!$('workflows-page').hidden) {
+    renderWorkflowTabs();
+    renderWorkflowsWorkspace();
+  }
+  if (!$('requirements-page').hidden && !draggingTaskId) renderRequirementsWorkspace();
 }
 
 document.querySelectorAll('.nav-item').forEach(item => {
@@ -264,6 +296,11 @@ $('roleTabs').addEventListener('click', event => {
   renderAgentWorkspace();
 });
 
+$('agentsWorkspace').addEventListener('click', event => {
+  const card = event.target.closest('[data-agent-id]');
+  if (card) openAgentDetail(card.dataset.agentId).catch(error => alert(error.message));
+});
+
 $('closeDrawer').addEventListener('click', closeAgentDetail);
 $('addAgentPageButton').addEventListener('click', () => openAgentModal());
 $('addWorkflowButton').addEventListener('click', openWorkflowModal);
@@ -278,7 +315,7 @@ $('drawerContent').addEventListener('click', async event => {
   const healthId = event.target.dataset.drawerHealth;
   const editId = event.target.dataset.drawerEdit;
   if (healthId) {
-    const response = await fetch(`/api/agents/${encodeURIComponent(healthId)}/health`, { method: 'POST' });
+    const response = await apiFetch(`/api/agents/${encodeURIComponent(healthId)}/health`, { method: 'POST' });
     const result = await response.json();
     if (!response.ok) alert(result.error || '健康探测失败');
     await loadDashboard();
@@ -318,7 +355,7 @@ function renderWorkflowsWorkspace() {
       <div class="workflow-card-head"><div class="workflow-card-title"><strong>${escapeHtml(workflow.name)}</strong><span>${escapeHtml(workflow.id)}</span></div><span class="pill ${workflow.status}">${escapeHtml(workflow.status)}</span></div>
       <p class="workflow-description">${escapeHtml(workflow.description || '暂无工作流描述')}</p>
       ${workflowFlowMarkup(workflow)}
-      <div class="workflow-actions"><button class="agent-action" data-workflow-view="${escapeHtml(workflow.id)}">查看</button><button class="agent-action health" data-workflow-run="${escapeHtml(workflow.id)}">运行</button><button class="agent-action danger" data-workflow-delete="${escapeHtml(workflow.id)}">删除</button></div>
+      <div class="workflow-actions"><button class="agent-action health" data-workflow-run="${escapeHtml(workflow.id)}">运行</button><button class="agent-action danger" data-workflow-delete="${escapeHtml(workflow.id)}">删除</button></div>
     </article>`).join('') : '<div class="empty">暂无工作流程</div>';
 }
 
@@ -336,7 +373,7 @@ $('workflowsWorkspace').addEventListener('click', async event => {
 
   if (deleteId) {
     if (!confirm('确定删除这个工作流吗？')) return;
-    const response = await fetch(`/api/workflows/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
+    const response = await apiFetch(`/api/workflows/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
       alert(result.error || '工作流删除失败');
@@ -349,7 +386,7 @@ $('workflowsWorkspace').addEventListener('click', async event => {
   }
 
   if (runId) {
-    const response = await fetch(`/api/workflows/${encodeURIComponent(runId)}/run`, { method: 'POST' });
+    const response = await apiFetch(`/api/workflows/${encodeURIComponent(runId)}/run`, { method: 'POST' });
     const result = await response.json();
     if (!response.ok) alert(result.error || '工作流运行失败');
     else alert(`工作流已运行，共创建 ${result.tasks.length} 个任务`);
@@ -430,7 +467,7 @@ $('workflowForm').addEventListener('submit', async event => {
   };
 
   try {
-    const response = await fetch('/api/workflows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const response = await apiFetch('/api/workflows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     if (!response.ok) throw new Error((await response.json()).error || '工作流保存失败');
     closeWorkflowModal();
     await loadDashboard();
@@ -475,9 +512,9 @@ function renderTeamsWorkspace() {
 }
 
 function renderTeamMemberList() {
-  const roleNames = ['产品', '开发', '测试'];
+  const roleNames = [...dashboardRoles.map(role => role.name), '未分配角色'];
   const groups = roleNames.map(roleName => {
-    const members = dashboardAgents.filter(agent => agent.role_name === roleName);
+    const members = dashboardAgents.filter(agent => (agent.role_name || '未分配角色') === roleName);
     if (!members.length) return `<div class="team-role-group"><div class="team-role-title">${escapeHtml(roleName)}</div><span class="empty">暂无智能体</span></div>`;
     return `<div class="team-role-group"><div class="team-role-title">${escapeHtml(roleName)}</div><div class="team-role-members">${members.map(agent => {
       const checked = selectedTeamAgentIds.has(agent.id) ? 'checked' : '';
@@ -574,7 +611,7 @@ $('teamForm').addEventListener('submit', async event => {
     return;
   }
   try {
-    const response = await fetch(teamId ? `/api/teams/${encodeURIComponent(teamId)}` : '/api/teams', {
+    const response = await apiFetch(teamId ? `/api/teams/${encodeURIComponent(teamId)}` : '/api/teams', {
       method: teamId ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -597,7 +634,7 @@ $('teamsWorkspace').addEventListener('click', async event => {
     return;
   }
   if (!deleteId || !confirm('确定解散这个团队吗？')) return;
-  const response = await fetch(`/api/teams/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
+  const response = await apiFetch(`/api/teams/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
   if (!response.ok) alert('团队解散失败');
   await loadTeams();
 });
@@ -607,6 +644,96 @@ function getRequirementStage(task) {
   const payloadStage = task.payload?.stage;
   if (stages.includes(payloadStage)) return payloadStage;
   return stages.find(stage => task.description === stage || task.title?.includes(stage)) || '需求登记';
+}
+
+// 需求的下一个阶段；已是最后一个阶段时返回空字符串
+function nextStageOf(task) {
+  const stages = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'];
+  const index = stages.indexOf(getRequirementStage(task));
+  return index >= 0 && index < stages.length - 1 ? stages[index + 1] : '';
+}
+
+// 任务的执行状态。cancelled 沿用页面的含义：已挂起
+const TASK_STATUS_LABELS = { pending: '待处理', assigned: '待执行', running: '执行中', completed: '已完成', failed: '执行失败', cancelled: '已挂起' };
+const RESULT_STATUS_LABELS = { completed: '已完成', failed: '执行失败', aborted: '已中止' };
+
+function taskStatusLabel(status) {
+  return TASK_STATUS_LABELS[status] || status || 'pending';
+}
+
+// 卡片和概览里显示的状态：智能体自己报告“未完成”时优先显示它，其余按任务状态
+function taskBadge(task) {
+  return task.result?.incomplete === true
+    ? { label: '未完成', className: 'failed' }
+    : { label: taskStatusLabel(task.status), className: task.status || 'pending' };
+}
+
+function formatDuration(ms) {
+  const seconds = Math.max(0, Math.round(Number(ms) / 1000));
+  if (seconds < 60) return `${seconds} 秒`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+  return `${Math.floor(seconds / 3600)} 小时 ${Math.floor((seconds % 3600) / 60)} 分`;
+}
+
+// 保存需求时的状态：指派即下发。待处理、待执行按有没有负责人决定；执行中改派则重新排队；其余状态保持不变
+function statusForAssignee(task, assignee) {
+  const status = task?.status || 'pending';
+  if (status === 'pending' || status === 'assigned') return assignee ? 'assigned' : 'pending';
+  if (status === 'running' && assignee !== (task.assigneeAgentId || task.assignee_agent_id || '')) return 'assigned';
+  return status;
+}
+
+// 需求弹窗里的执行结果区块：没有结果时隐藏
+function renderRequirementResult(task) {
+  const section = $('requirementResult');
+  const result = task?.result;
+  if (!result || typeof result !== 'object') {
+    section.hidden = true;
+    section.innerHTML = '';
+    return;
+  }
+  // 智能体自己报告“未完成”时，即使进程正常退出也按未完成显示；它按要求写在第一行的结果行不在页面上重复显示
+  const incomplete = result.incomplete === true;
+  const label = incomplete ? '未完成' : RESULT_STATUS_LABELS[result.status] || taskStatusLabel(task.status);
+  const when = result.startedAt && !Number.isNaN(Date.parse(result.startedAt)) ? new Date(result.startedAt).toLocaleString('zh-CN', { hour12: false }) : '';
+  const meta = [result.executorName || result.executor, result.hostname, when, Number.isFinite(result.durationMs) ? `用时 ${formatDuration(result.durationMs)}` : ''].filter(Boolean).join(' · ');
+  const text = result.error || result.note ? `${result.error || ''}${result.error && result.note ? '\n' : ''}${result.note || ''}` : (result.summary || '');
+  const summary = text.replace(/^\s*【结果】\s*(未完成|完成)[ \t]*\r?\n?/, '');
+  const output = typeof result.output === 'string' ? result.output : '';
+  const rerun = task.assigneeAgentId || task.assignee_agent_id ? (task.status !== 'assigned' && task.status !== 'cancelled') : false;
+  section.innerHTML = `<div class="requirement-result-head"><span>执行结果</span><span class="pill ${escapeHtml(result.status || 'failed')}">${escapeHtml(label)}</span><span>${escapeHtml(meta)}</span></div>${summary ? `<div class="requirement-result-summary">${escapeHtml(summary)}</div>` : ''}${output.trim() ? `<details><summary>完整输出（${result.truncated ? '只保留开头和结尾' : '未截断'}）</summary><pre>${escapeHtml(output)}</pre></details>` : ''}${rerun ? '<div><button type="button" id="rerunRequirementButton" class="secondary-button">重新执行</button></div>' : ''}`;
+  section.hidden = false;
+}
+
+// 重新执行：清掉上次结果，重新排队，由负责人所在的机器再领一次
+async function rerunRequirement() {
+  const task = dashboardTasks.find(item => item.id === $('requirementId').value);
+  if (!task) return;
+  const response = await apiFetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'assigned', result: null })
+  });
+  if (!response.ok) {
+    alert((await response.json().catch(() => ({}))).error || '下发失败');
+    return;
+  }
+  closeRequirementModal();
+  await loadDashboard();
+}
+
+$('requirementResult').addEventListener('click', event => {
+  if (event.target.closest('#rerunRequirementButton')) rerunRequirement();
+});
+
+// 流转到下一阶段：只更新阶段，描述、优先级、状态等保持不变
+async function advanceStage(task) {
+  const nextStage = nextStageOf(task);
+  if (!nextStage) return;
+  const response = await apiFetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload: { ...(task.payload || {}), stage: nextStage } })
+  });
+  if (!response.ok) alert((await response.json().catch(() => ({}))).error || '流转失败');
+  else await loadDashboard();
 }
 
 function renderRequirementsWorkspace() {
@@ -631,11 +758,12 @@ function renderRequirementsWorkspace() {
           return `<article class="agile-card ${stageClass}" draggable="true" data-task-id="${escapeHtml(task.id)}">
             <button class="agile-card-menu-button" data-card-menu="${escapeHtml(task.id)}" title="操作">⋯</button>
             <div class="agile-card-menu ${openRequirementMenuId === task.id ? 'open' : ''}" data-card-menu-panel="${escapeHtml(task.id)}">
-              <button data-transfer-task="${escapeHtml(task.id)}">扭转状态</button>
+              <button data-transfer-task="${escapeHtml(task.id)}" ${nextStage ? `title="流转到${escapeHtml(nextStage)}"` : 'disabled title="已是最后一个阶段"'}>流转</button>
               <button data-suspend-task="${escapeHtml(task.id)}">${task.status === 'cancelled' ? '解除挂起' : '挂起'}</button>
             </div>
             <strong class="agile-card-title" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</strong>
             <div class="agile-card-footer"><span class="agile-card-agent-label">跟进智能体</span><span class="agile-assignee" title="${escapeHtml(task.assignee_name || '未分配')}">${escapeHtml(task.assignee_name || '未分配')}</span></div>
+            ${task.status !== 'pending' ? `<span class="agile-status ${escapeHtml(taskBadge(task).className)}" title="${escapeHtml(taskBadge(task).label)}">${escapeHtml(taskBadge(task).label)}</span>` : ''}
             ${nextStage ? `<button class="agile-next-button" data-next-stage="${escapeHtml(nextStage)}" title="流转到${escapeHtml(nextStage)}">${escapeHtml(nextStage)} →</button>` : ''}
           </article>`;
         }).join('') : '<div class="agile-empty">拖拽需求到此列</div>'}
@@ -659,13 +787,14 @@ function openRequirementModal(stage = '需求登记', task = null) {
   $('requirementPriority').value = task?.priority || 'normal';
   $('requirementStage').innerHTML = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'].map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
   $('requirementStage').value = task ? getRequirementStage(task) : stage;
-  $('requirementAssignee').innerHTML = '<option value="">未分配</option>' + dashboardAgents.map(agent => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.name)} · ${escapeHtml(agent.role_name || '未分配角色')}</option>`).join('');
+  $('requirementAssignee').innerHTML = '<option value="">未分配</option>' + dashboardAgents.map(agent => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.name)} · ${escapeHtml(agent.role_name || '未分配角色')}${agent.metadata?.canExecute ? ' · 可执行' : ''}</option>`).join('');
   $('requirementAssignee').value = task?.assigneeAgentId || task?.assignee_agent_id || '';
   $('requirementFormError').hidden = true;
   const isEditing = Boolean(task);
   $('requirementStageRow').hidden = !isEditing;
   $('requirementForceTransfer').checked = Boolean(task?.payload?.forceTransfer);
   $('requirementPrdUrl').value = task?.payload?.prdUrl || '';
+  renderRequirementResult(task);
   $('requirementModal').classList.add('open');
   $('requirementModal').setAttribute('aria-hidden', 'false');
 }
@@ -684,17 +813,23 @@ $('requirementForm').addEventListener('submit', async event => {
   const id = $('requirementId').value;
   const existingTask = id ? dashboardTasks.find(task => task.id === id) : null;
   const stage = id ? $('requirementStage').value : '需求登记';
+  const assignee = $('requirementAssignee').value;
+  const status = statusForAssignee(existingTask, assignee);
   const payload = {
     title: $('requirementTitle').value.trim(),
     description: $('requirementDescription').value.trim(),
-    status: existingTask?.status || 'pending',
+    status,
     priority: $('requirementPriority').value,
-    assigneeAgentId: $('requirementAssignee').value || undefined,
+    assigneeAgentId: assignee,
+    // 保留挂起标记、工作流字段等不是在这个表单里填写的内容
     payload: {
+      ...(existingTask?.payload || {}),
       stage,
       prdUrl: $('requirementPrdUrl').value.trim(),
       forceTransfer: $('requirementForceTransfer').checked
-    }
+    },
+    // 重新排队时清掉上一次的执行结果
+    ...(status === 'assigned' && existingTask && existingTask.status !== 'assigned' ? { result: null } : {})
   };
   if (id && existingTask) {
     const stages = ['需求登记', '需求澄清', 'PRD待评审', '待开发', '开发中', '待测试', '待验收', '待回归', '已发布'];
@@ -711,7 +846,7 @@ $('requirementForm').addEventListener('submit', async event => {
     return;
   }
   try {
-    const response = await fetch(id ? `/api/tasks/${encodeURIComponent(id)}` : '/api/tasks', {
+    const response = await apiFetch(id ? `/api/tasks/${encodeURIComponent(id)}` : '/api/tasks', {
       method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
     if (!response.ok) throw new Error((await response.json()).error || '需求保存失败');
@@ -732,13 +867,18 @@ $('requirementsWorkspace').addEventListener('click', async event => {
     return;
   }
 
+  // 点在菜单内但不属于具体操作（例如置灰的菜单项）时，不触发卡片本身的点击
+  if (event.target.closest('[data-card-menu-panel]') && !event.target.dataset.transferTask && !event.target.dataset.suspendTask) {
+    event.stopPropagation();
+    return;
+  }
+
   const transferTaskId = event.target.dataset.transferTask;
   if (transferTaskId) {
     event.stopPropagation();
     const task = dashboardTasks.find(item => item.id === transferTaskId);
-    if (!task) return;
     openRequirementMenuId = '';
-    openRequirementModal(getRequirementStage(task), task);
+    if (task) await advanceStage(task);
     return;
   }
 
@@ -748,12 +888,19 @@ $('requirementsWorkspace').addEventListener('click', async event => {
     const task = dashboardTasks.find(item => item.id === suspendTaskId);
     if (!task) return;
     const suspended = task.status !== 'cancelled';
-    const response = await fetch(`/api/tasks/${encodeURIComponent(suspendTaskId)}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: suspended ? 'cancelled' : 'pending', payload: { ...(task.payload || {}), suspended } })
-    });
     openRequirementMenuId = '';
-    if (response.ok) await loadDashboard();
+    // 挂起会中止正在执行的任务。解除挂起时回到挂起前的状态；之前在排队或执行中的重新排队
+    const before = task.payload?.statusBeforeSuspend;
+    const { statusBeforeSuspend, ...rest } = task.payload || {};
+    const restored = before === 'running' || before === 'assigned' ? 'assigned' : before || (task.assigneeAgentId || task.assignee_agent_id ? 'assigned' : 'pending');
+    const response = await apiFetch(`/api/tasks/${encodeURIComponent(suspendTaskId)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(suspended
+        ? { status: 'cancelled', payload: { ...(task.payload || {}), suspended: true, statusBeforeSuspend: task.status } }
+        : { status: restored, payload: { ...rest, suspended: false } })
+    });
+    if (!response.ok) alert((await response.json().catch(() => ({}))).error || (suspended ? '挂起失败' : '解除挂起失败'));
+    else await loadDashboard();
     return;
   }
 
@@ -762,26 +909,17 @@ $('requirementsWorkspace').addEventListener('click', async event => {
   if (nextStage) {
     event.stopPropagation();
     const card = event.target.closest('[data-task-id]');
-    if (!card) return;
-    const task = dashboardTasks.find(item => item.id === card.dataset.taskId);
-    if (!task) return;
-    const response = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ payload: { ...(task.payload || {}), stage: nextStage, forceTransfer: true } })
-    });
-    if (response.ok) await loadDashboard();
+    const task = card ? dashboardTasks.find(item => item.id === card.dataset.taskId) : null;
+    if (task) await advanceStage(task);
     return;
   }
   const addStage = event.target.dataset.addStage;
   if (addStage) openRequirementModal(addStage);
   const card = event.target.closest('[data-task-id]');
-  if (card && !addStage) {
-    const task = await fetchJson(`/api/tasks/${encodeURIComponent(card.dataset.taskId)}`).catch(() => dashboardTasks.find(item => item.id === card.dataset.taskId));
-    if (task) openRequirementModal(getRequirementStage(task), task);
-  }
+  const task = card && !addStage ? dashboardTasks.find(item => item.id === card.dataset.taskId) : null;
+  if (task) openRequirementModal(getRequirementStage(task), task);
 });
 
-let draggingTaskId = '';
 $('requirementsWorkspace').addEventListener('dragstart', event => {
   const card = event.target.closest('[data-task-id]');
   if (!card) return;
@@ -792,6 +930,8 @@ $('requirementsWorkspace').addEventListener('dragstart', event => {
 
 $('requirementsWorkspace').addEventListener('dragend', event => {
   event.target.closest('[data-task-id]')?.classList.remove('dragging');
+  document.querySelectorAll('.agile-card-list.drag-over').forEach(list => list.classList.remove('drag-over'));
+  draggingTaskId = '';
 });
 
 $('requirementsWorkspace').addEventListener('dragover', event => {
@@ -822,7 +962,7 @@ $('requirementsWorkspace').addEventListener('drop', async event => {
     await loadDashboard();
     return;
   }
-  const response = await fetch(`/api/tasks/${encodeURIComponent(draggingTaskId)}`, {
+  const response = await apiFetch(`/api/tasks/${encodeURIComponent(draggingTaskId)}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ payload: { ...(task.payload || {}), stage } })
   });

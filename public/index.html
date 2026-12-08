@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LiteFlow 智能体组织</title>
-  <link rel="stylesheet" href="/styles.css?v=20261208-3">
+  <link rel="stylesheet" href="/styles.css?v=20261208-9">
 </head>
 <body>
   <aside class="sidebar">
@@ -39,7 +39,7 @@
       <div class="content-grid">
         <section class="panel" id="agents"><div class="panel-header"><div><p class="eyebrow">AGENTS</p><h2>智能体</h2></div><div class="panel-actions"><span id="agentCountLabel" class="count-badge">0</span><button id="addAgentButton" class="small-button">＋ 新增</button></div></div><div id="agentsList" class="list-content"><div class="loading">加载中…</div></div></section>
         <section class="panel" id="tasks"><div class="panel-header"><div><p class="eyebrow">TASKS</p><h2>任务队列</h2></div><span id="taskCountLabel" class="count-badge">0</span></div><div id="tasksList" class="list-content"><div class="loading">加载中…</div></div></section>
-        <section class="panel" id="resources"><div class="panel-header"><div><p class="eyebrow">RESOURCES</p><h2>共享资源</h2></div><span id="resourceCount" class="count-badge">0</span></div><div id="resourcesList" class="list-content"><div class="loading">加载中…</div></div></section>
+        <section class="panel" id="resources"><div class="panel-header"><div><p class="eyebrow">RESOURCES</p><h2>共享资源</h2></div><span id="resourceCountLabel" class="count-badge">0</span></div><div id="resourcesList" class="list-content"><div class="loading">加载中…</div></div></section>
         <section class="panel" id="workflows"><div class="panel-header"><div><p class="eyebrow">WORKFLOWS</p><h2>工作流</h2></div><span id="workflowCountLabel" class="count-badge">0</span></div><div id="workflowsList" class="list-content"><div class="loading">加载中…</div></div></section>
       </div>
     </section>
@@ -165,13 +165,25 @@
             <label>优先级<select id="requirementPriority"><option value="low">low</option><option value="normal" selected>normal</option><option value="high">high</option><option value="urgent">urgent</option></select></label>
             <label>负责人<select id="requirementAssignee"><option value="">未分配</option></select></label>
           </div>
+          <section id="requirementResult" class="requirement-result" hidden></section>
           <div id="requirementFormError" class="error-banner" hidden></div>
           <div class="modal-actions"><button type="button" id="cancelRequirementButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存需求</button></div>
         </form>
       </div>
     </div>
+
+    <div id="tokenModal" class="modal" aria-hidden="true">
+      <div class="modal-card token-modal-card">
+        <div class="modal-header"><div><p class="eyebrow">ACCESS TOKEN</p><h2>需要访问令牌</h2></div></div>
+        <form id="tokenForm">
+          <label>访问令牌<input id="tokenInput" type="password" autocomplete="off" placeholder="请输入主服务的 API_TOKEN"></label>
+          <div id="tokenFormError" class="error-banner" hidden>令牌无效，请重新输入</div>
+          <div class="modal-actions"><button type="submit" class="primary-button">连接</button></div>
+        </form>
+      </div>
+    </div>
   </main>
 
-  <script src="/app.js?v=20261208-3"></script>
+  <script src="/app.js?v=20261208-9"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@ const agentSchema = z.object({
   name: z.string().min(1),
   description: z.string().default(''),
   status: z.enum(['online', 'busy', 'offline', 'disabled']).default('offline'),
-  roleId: z.string().optional(),
+  roleId: z.string().nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).default({}),
   healthUrl: z.string().url().or(z.literal('')).default(''),
   isActive: z.boolean().default(false),
@@ -43,8 +43,8 @@ const taskSchema = z.object({
   description: z.string().default(''),
   status: z.enum(['pending', 'assigned', 'running', 'completed', 'failed', 'cancelled']).default('pending'),
   priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'),
-  assigneeAgentId: z.string().optional(),
-  roleId: z.string().optional(),
+  assigneeAgentId: z.string().nullable().optional(),
+  roleId: z.string().nullable().optional(),
   payload: z.record(z.string(), z.unknown()).default({})
 });
 
@@ -70,6 +70,43 @@ const teamSchema = z.object({
   workflowIds: z.array(z.string()).default([])
 });
 
+const heartbeatSchema = z.object({
+  status: z.enum(['online', 'busy']).default('online'),
+  metadata: z.record(z.string(), z.unknown()).optional()
+});
+
+// 客户端主动上报本机智能体：只接收名称、版本、运行状态，以及技能和 MCP 服务的名称
+const agentReportSchema = z.object({
+  node: z.object({ hostname: z.string().min(1).max(253), platform: z.string().max(64).default('') }),
+  agents: z.array(z.object({
+    key: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
+    name: z.string().min(1).max(80),
+    version: z.string().max(64).default(''),
+    path: z.string().max(1024).default(''),
+    running: z.boolean().default(false),
+    // 这台机器是否会让该智能体执行主服务下发的任务
+    executable: z.boolean().default(false),
+    skills: z.array(z.string().min(1).max(200)).max(500).default([]),
+    mcpServers: z.array(z.string().min(1).max(200)).max(500).default([])
+  })).max(200)
+});
+
+const claimSchema = z.object({ hostname: z.string().min(1).max(253), agentId: z.string().min(1) });
+const finishSchema = z.object({ status: z.enum(['completed', 'failed']), result: z.unknown().optional() });
+
+function parseJson(text: string | null, fallback: unknown) {
+  if (text == null) return fallback;
+  try { return JSON.parse(text); } catch { return fallback; }
+}
+
+// 任务对外的形状：补上驼峰字段，payload 和 result 解析成对象
+function taskResponse(task: any) {
+  return { ...task, assigneeAgentId: task.assignee_agent_id, roleId: task.role_id, payload: parseJson(task.payload, {}), result: parseJson(task.result, null) };
+}
+
+const heartbeatStaleMs = Number(process.env.HEARTBEAT_STALE_MS);
+const HEARTBEAT_STALE_MS = Number.isFinite(heartbeatStaleMs) && heartbeatStaleMs > 0 ? heartbeatStaleMs : 30000;
+
 function id(prefix: string) {
   return `${prefix}_${crypto.randomUUID()}`;
 }
@@ -85,8 +122,54 @@ function parse<T>(schema: z.ZodType<T>, body: unknown, res: Response): T | undef
 
 function now() { return new Date().toISOString(); }
 
+function parsePatch<T>(schema: z.ZodType<T>, body: unknown, res: Response): T | undefined {
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    res.status(400).json({ error: 'Validation failed', details: result.error.flatten() });
+    return;
+  }
+  // partial() 仍会为缺省字段填入默认值，这里只保留请求中实际出现的字段
+  const present = new Set(Object.keys((body ?? {}) as object));
+  return Object.fromEntries(Object.entries(result.data as object).filter(([key]) => present.has(key))) as T;
+}
+
 function getMany<T>(table: string): T[] {
   return db.prepare(`SELECT * FROM ${table}`).all() as T[];
+}
+
+const insertAgent = db.prepare('INSERT INTO agents (id,name,description,status,role_id,metadata,health_url,is_active,last_health_check,health_message,probe_method,probe_headers,probe_timeout_ms,expected_status,skills,mcp_servers,token_usage,health_status_code,health_latency_ms,created_at,updated_at) VALUES (@id,@name,@description,@status,@role_id,@metadata,@health_url,@is_active,@last_health_check,@health_message,@probe_method,@probe_headers,@probe_timeout_ms,@expected_status,@skills,@mcp_servers,@token_usage,@health_status_code,@health_latency_ms,@created_at,@updated_at)');
+
+function agentResponse(agent: any, includeProbeHeaders = false) {
+  const { probe_headers, ...rest } = agent;
+  const heartbeatStale = Boolean(agent.last_heartbeat_at && Date.now() - Date.parse(agent.last_heartbeat_at) > HEARTBEAT_STALE_MS);
+  return {
+    ...rest,
+    roleId: agent.role_id,
+    status: heartbeatStale ? 'offline' : agent.status,
+    metadata: JSON.parse(agent.metadata || '{}'),
+    healthUrl: agent.health_url,
+    isActive: !heartbeatStale && Boolean(agent.is_active),
+    probeMethod: agent.probe_method,
+    probeHeaders: includeProbeHeaders ? JSON.parse(probe_headers || '{}') : {},
+    probeTimeoutMs: agent.probe_timeout_ms,
+    expectedStatus: agent.expected_status,
+    lastHeartbeatAt: agent.last_heartbeat_at ?? null,
+    skills: JSON.parse(agent.skills || '[]'),
+    mcpServers: JSON.parse(agent.mcp_servers || '[]'),
+    tokenUsage: JSON.parse(agent.token_usage || '{"input":0,"output":0,"total":0}')
+  };
+}
+
+function currentTaskFor(agentId: string) {
+  return db.prepare(`SELECT * FROM tasks WHERE assignee_agent_id=? AND status IN ('assigned','running') ORDER BY CASE WHEN status='running' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1`).get(agentId) as any;
+}
+
+function stepReferenceError(definition: Array<{ agentId?: string | null; roleId?: string | null }>) {
+  for (const [index, step] of definition.entries()) {
+    if (step.agentId && !db.prepare('SELECT 1 FROM agents WHERE id=?').get(step.agentId)) return `Step ${index + 1}: agent not found: ${step.agentId}`;
+    if (step.roleId && !db.prepare('SELECT 1 FROM roles WHERE id=?').get(step.roleId)) return `Step ${index + 1}: role not found: ${step.roleId}`;
+  }
+  return '';
 }
 
 organizationRouter.get('/health', (_req, res) => res.json({ status: 'ok', service: 'liteflow-agent-organizer' }));
@@ -130,38 +213,86 @@ organizationRouter.post('/agents', (req, res) => {
   const body = parse(agentSchema, req.body, res); if (!body) return;
   if (body.roleId && !db.prepare('SELECT 1 FROM roles WHERE id=?').get(body.roleId)) return res.status(404).json({ error: 'Role not found' });
   const timestamp = now();
-  const value = { id: id('agent'), name: body.name, description: body.description, status: body.status, role_id: body.roleId ?? null, metadata: JSON.stringify(body.metadata), health_url: body.healthUrl, is_active: body.isActive ? 1 : 0, last_health_check: null, health_message: '', probe_method: body.probeMethod, probe_headers: JSON.stringify(body.probeHeaders), probe_timeout_ms: body.probeTimeoutMs, expected_status: body.expectedStatus, skills: JSON.stringify(body.skills), mcp_servers: JSON.stringify(body.mcpServers), token_usage: JSON.stringify(body.tokenUsage), health_status_code: null, health_latency_ms: null, created_at: timestamp, updated_at: timestamp };
-  db.prepare('INSERT INTO agents (id,name,description,status,role_id,metadata,health_url,is_active,last_health_check,health_message,probe_method,probe_headers,probe_timeout_ms,expected_status,skills,mcp_servers,token_usage,health_status_code,health_latency_ms,created_at,updated_at) VALUES (@id,@name,@description,@status,@role_id,@metadata,@health_url,@is_active,@last_health_check,@health_message,@probe_method,@probe_headers,@probe_timeout_ms,@expected_status,@skills,@mcp_servers,@token_usage,@health_status_code,@health_latency_ms,@created_at,@updated_at)').run(value);
-  res.status(201).json({ ...value, roleId: value.role_id, metadata: body.metadata, healthUrl: body.healthUrl, isActive: Boolean(body.isActive), probeMethod: body.probeMethod, probeHeaders: body.probeHeaders, probeTimeoutMs: body.probeTimeoutMs, expectedStatus: body.expectedStatus });
+  const value = { id: id('agent'), name: body.name, description: body.description, status: body.status, role_id: body.roleId || null, metadata: JSON.stringify(body.metadata), health_url: body.healthUrl, is_active: body.isActive ? 1 : 0, last_health_check: null, health_message: '', last_heartbeat_at: null, probe_method: body.probeMethod, probe_headers: JSON.stringify(body.probeHeaders), probe_timeout_ms: body.probeTimeoutMs, expected_status: body.expectedStatus, skills: JSON.stringify(body.skills), mcp_servers: JSON.stringify(body.mcpServers), token_usage: JSON.stringify(body.tokenUsage), health_status_code: null, health_latency_ms: null, created_at: timestamp, updated_at: timestamp };
+  insertAgent.run(value);
+  res.status(201).json(agentResponse(value, true));
+});
+function reportDescription(name: unknown, version: unknown, platform: unknown) {
+  const nameText = typeof name === 'string' ? name : '';
+  const versionText = typeof version === 'string' ? version.trim() : '';
+  const platformText = typeof platform === 'string' ? platform.trim() : '';
+  return `本机智能体 · ${nameText}${versionText ? ` ${versionText}` : ''}${platformText ? ` · ${platformText}` : ''}`;
+}
+
+// 客户端主动上报本机智能体：按“主机名:标识”新增或更新，只覆盖上报的字段
+organizationRouter.post('/agents/report', (req, res) => {
+  const body = parse(agentReportSchema, req.body, res); if (!body) return;
+  const timestamp = now();
+  const prefix = `${body.node.hostname}:`;
+  const reportedKeys = new Set(body.agents.map(agent => prefix + agent.key));
+  let missing = 0;
+  db.transaction(() => {
+    for (const agent of body.agents) {
+      const skills = JSON.stringify(agent.skills.map(name => ({ name, description: '', status: 'available' })));
+      const mcpServers = JSON.stringify(agent.mcpServers.map(name => ({ name, endpoint: '', status: 'unknown' })));
+      const metadata = JSON.stringify({ source: 'report', agentName: agent.name, version: agent.version, path: agent.path, hostname: body.node.hostname, platform: body.node.platform, canExecute: agent.executable });
+      const existing = db.prepare('SELECT id,description,metadata FROM agents WHERE report_key=?').get(prefix + agent.key) as { id: string; description: string; metadata: string } | undefined;
+      if (existing) {
+        let previous: any = {};
+        try { previous = JSON.parse(existing.metadata || '{}'); } catch { previous = {}; }
+        // 描述没在页面上改过时，跟着上报的版本一起更新
+        const description = previous.source === 'report' && existing.description === reportDescription(previous.agentName, previous.version, previous.platform) ? reportDescription(agent.name, agent.version, body.node.platform) : existing.description;
+        db.prepare("UPDATE agents SET description=?,status=CASE WHEN status='disabled' THEN status ELSE ? END,is_active=?,skills=?,mcp_servers=?,metadata=?,last_heartbeat_at=?,updated_at=? WHERE id=?").run(description, agent.running ? 'online' : 'offline', agent.running ? 1 : 0, skills, mcpServers, metadata, timestamp, timestamp, existing.id);
+        continue;
+      }
+      const agentId = id('agent');
+      insertAgent.run({ id: agentId, name: `${agent.name}@${body.node.hostname}`, description: reportDescription(agent.name, agent.version, body.node.platform), status: 'offline', role_id: null, metadata, health_url: '', is_active: 0, last_health_check: null, health_message: '', probe_method: 'GET', probe_headers: '{}', probe_timeout_ms: 5000, expected_status: 200, skills, mcp_servers: mcpServers, token_usage: '{"input":0,"output":0,"total":0}', health_status_code: null, health_latency_ms: null, created_at: timestamp, updated_at: timestamp });
+      db.prepare('UPDATE agents SET status=?,is_active=?,report_key=?,last_heartbeat_at=? WHERE id=?').run(agent.running ? 'online' : 'offline', agent.running ? 1 : 0, prefix + agent.key, timestamp, agentId);
+    }
+    // 这台主机本次没有再上报的智能体：保留记录，置为离线且不活跃
+    for (const row of db.prepare('SELECT id,report_key FROM agents WHERE report_key IS NOT NULL').all() as Array<{ id: string; report_key: string }>) {
+      if (!row.report_key.startsWith(prefix) || reportedKeys.has(row.report_key)) continue;
+      db.prepare("UPDATE agents SET status=CASE WHEN status='disabled' THEN status ELSE 'offline' END,is_active=0,last_heartbeat_at=NULL,updated_at=? WHERE id=?").run(timestamp, row.id);
+      missing += 1;
+    }
+  })();
+  res.json({ node: body.node.hostname, reported: body.agents.length, offline: missing });
 });
 organizationRouter.get('/agents', (req, res) => {
   const rows = db.prepare(`SELECT a.*, r.name AS role_name FROM agents a LEFT JOIN roles r ON r.id=a.role_id WHERE (?='' OR a.role_id=?)`).all(String(req.query.roleId ?? ''), String(req.query.roleId ?? '')) as any[];
-  res.json(rows.map(a => ({ ...a, roleId: a.role_id, metadata: JSON.parse(a.metadata), healthUrl: a.health_url, isActive: Boolean(a.is_active), probeMethod: a.probe_method, probeHeaders: {}, probeTimeoutMs: a.probe_timeout_ms, expectedStatus: a.expected_status, skills: JSON.parse(a.skills || '[]'), mcpServers: JSON.parse(a.mcp_servers || '[]'), tokenUsage: JSON.parse(a.token_usage || '{"input":0,"output":0,"total":0}') })));
+  res.json(rows.map(a => ({ ...agentResponse(a), currentTaskId: currentTaskFor(a.id)?.id ?? null })));
 });
 organizationRouter.get('/agents/:id', (req, res) => {
   const agent = db.prepare(`SELECT a.*, r.name AS role_name FROM agents a LEFT JOIN roles r ON r.id=a.role_id WHERE a.id=?`).get(req.params.id) as any;
   if (!agent) return res.status(404).json({ error: 'Agent not found' });
-  const currentTask = db.prepare(`SELECT * FROM tasks WHERE assignee_agent_id=? AND status IN ('assigned','running') ORDER BY CASE WHEN status='running' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1`).get(agent.id) as any;
-  res.json({ ...agent, roleId: agent.role_id, metadata: JSON.parse(agent.metadata), healthUrl: agent.health_url, isActive: Boolean(agent.is_active), probeMethod: agent.probe_method, probeHeaders: JSON.parse(agent.probe_headers || '{}'), probeTimeoutMs: agent.probe_timeout_ms, expectedStatus: agent.expected_status, skills: JSON.parse(agent.skills || '[]'), mcpServers: JSON.parse(agent.mcp_servers || '[]'), tokenUsage: JSON.parse(agent.token_usage || '{"input":0,"output":0,"total":0}'), currentTask: currentTask ? { ...currentTask, payload: JSON.parse(currentTask.payload || '{}') } : null });
+  const currentTask = currentTaskFor(agent.id);
+  res.json({ ...agentResponse(agent, true), currentTask: currentTask ? { ...currentTask, payload: JSON.parse(currentTask.payload || '{}') } : null });
 });
 organizationRouter.patch('/agents/:id', (req, res) => {
   const agent = db.prepare('SELECT * FROM agents WHERE id=?').get(req.params.id) as any;
   if (!agent) return res.status(404).json({ error: 'Agent not found' });
-  const body = agentSchema.partial().safeParse(req.body);
-  if (!body.success) return res.status(400).json({ error: 'Validation failed', details: body.error.flatten() });
-  const patch = body.data;
+  const patch = parsePatch(agentSchema.partial(), req.body, res); if (!patch) return;
   if (patch.roleId && !db.prepare('SELECT 1 FROM roles WHERE id=?').get(patch.roleId)) return res.status(404).json({ error: 'Role not found' });
-  db.prepare(`UPDATE agents SET name=COALESCE(?,name),description=COALESCE(?,description),status=COALESCE(?,status),role_id=COALESCE(?,role_id),metadata=COALESCE(?,metadata),health_url=COALESCE(?,health_url),is_active=COALESCE(?,is_active),probe_method=COALESCE(?,probe_method),probe_headers=COALESCE(?,probe_headers),probe_timeout_ms=COALESCE(?,probe_timeout_ms),expected_status=COALESCE(?,expected_status),skills=COALESCE(?,skills),mcp_servers=COALESCE(?,mcp_servers),token_usage=COALESCE(?,token_usage),updated_at=? WHERE id=?`).run(
-    patch.name ?? null, patch.description ?? null, patch.status ?? null, patch.roleId ?? null,
-    patch.metadata ? JSON.stringify(patch.metadata) : null, patch.healthUrl ?? null,
-    patch.isActive === undefined ? null : (patch.isActive ? 1 : 0), patch.probeMethod ?? null,
-    patch.probeHeaders ? JSON.stringify(patch.probeHeaders) : null, patch.probeTimeoutMs ?? null,
-    patch.expectedStatus ?? null, patch.skills ? JSON.stringify(patch.skills) : null,
-    patch.mcpServers ? JSON.stringify(patch.mcpServers) : null,
-    patch.tokenUsage ? JSON.stringify(patch.tokenUsage) : null, now(), req.params.id
-  );
-  const updated = db.prepare('SELECT * FROM agents WHERE id=?').get(req.params.id) as any;
-  res.json({ ...updated, roleId: updated.role_id, metadata: JSON.parse(updated.metadata), healthUrl: updated.health_url, isActive: Boolean(updated.is_active) });
+  const next = {
+    name: patch.name ?? agent.name,
+    description: patch.description ?? agent.description,
+    status: patch.status ?? agent.status,
+    role_id: patch.roleId === undefined ? agent.role_id : patch.roleId || null,
+    metadata: patch.metadata === undefined ? agent.metadata : JSON.stringify(patch.metadata),
+    health_url: patch.healthUrl ?? agent.health_url,
+    is_active: patch.isActive === undefined ? agent.is_active : (patch.isActive ? 1 : 0),
+    probe_method: patch.probeMethod ?? agent.probe_method,
+    probe_headers: patch.probeHeaders === undefined ? agent.probe_headers : JSON.stringify(patch.probeHeaders),
+    probe_timeout_ms: patch.probeTimeoutMs ?? agent.probe_timeout_ms,
+    expected_status: patch.expectedStatus ?? agent.expected_status,
+    skills: patch.skills === undefined ? agent.skills : JSON.stringify(patch.skills),
+    mcp_servers: patch.mcpServers === undefined ? agent.mcp_servers : JSON.stringify(patch.mcpServers),
+    token_usage: patch.tokenUsage === undefined ? agent.token_usage : JSON.stringify(patch.tokenUsage),
+    updated_at: now(),
+    id: agent.id
+  };
+  db.prepare('UPDATE agents SET name=@name,description=@description,status=@status,role_id=@role_id,metadata=@metadata,health_url=@health_url,is_active=@is_active,probe_method=@probe_method,probe_headers=@probe_headers,probe_timeout_ms=@probe_timeout_ms,expected_status=@expected_status,skills=@skills,mcp_servers=@mcp_servers,token_usage=@token_usage,updated_at=@updated_at WHERE id=@id').run(next);
+  res.json(agentResponse({ ...agent, ...next }, true));
 });
 organizationRouter.post('/agents/:id/health', async (req, res) => {
   const agent = db.prepare('SELECT * FROM agents WHERE id=?').get(req.params.id) as any;
@@ -194,6 +325,17 @@ organizationRouter.post('/agents/:id/health', async (req, res) => {
     res.json({ agentId: agent.id, healthy: false, statusCode: null, expectedStatus: agent.expected_status || 200, latencyMs, message, checkedAt });
   }
 });
+organizationRouter.post('/agents/:id/heartbeat', (req, res) => {
+  const agent = db.prepare('SELECT id,status FROM agents WHERE id=?').get(req.params.id) as { id: string; status: string } | undefined;
+  if (!agent) return res.status(404).json({ error: 'Agent not found' });
+  const body = heartbeatSchema.safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ error: 'Validation failed', details: body.error.flatten() });
+  const status = agent.status === 'disabled' ? 'disabled' : body.data.status;
+  const timestamp = now();
+  db.prepare("UPDATE agents SET status=?,metadata=COALESCE(?,metadata),last_heartbeat_at=?,updated_at=? WHERE id=?").run(status, body.data.metadata ? JSON.stringify(body.data.metadata) : null, timestamp, timestamp, agent.id);
+  res.json({ agentId: agent.id, status, heartbeatAt: timestamp });
+});
+
 organizationRouter.delete('/agents/:id', (req, res) => { db.prepare('DELETE FROM agents WHERE id=?').run(req.params.id); res.status(204).send(); });
 
 organizationRouter.post('/resources', (req, res) => {
@@ -205,7 +347,10 @@ organizationRouter.post('/resources', (req, res) => {
   res.status(201).json({ ...value, ownerAgentId: value.owner_agent_id, content: body.content });
 });
 organizationRouter.get('/resources', (req, res) => {
-  const rows = db.prepare(`SELECT * FROM resources WHERE (?='' OR scope=? OR owner_agent_id=?)`).all(String(req.query.scope ?? ''), String(req.query.scope ?? ''), String(req.query.ownerAgentId ?? '')) as any[];
+  const clauses: string[] = []; const params: string[] = [];
+  if (req.query.scope) { clauses.push('scope=?'); params.push(String(req.query.scope)); }
+  if (req.query.ownerAgentId) { clauses.push('owner_agent_id=?'); params.push(String(req.query.ownerAgentId)); }
+  const rows = db.prepare(`SELECT * FROM resources${clauses.length ? ' WHERE ' + clauses.join(' AND ') : ''}`).all(...params) as any[];
   res.json(rows.map(r => ({ ...r, ownerAgentId: r.owner_agent_id, content: JSON.parse(r.content) })));
 });
 organizationRouter.delete('/resources/:id', (req, res) => { db.prepare('DELETE FROM resources WHERE id=?').run(req.params.id); res.status(204).send(); });
@@ -215,7 +360,7 @@ organizationRouter.post('/tasks', (req, res) => {
   if (body.assigneeAgentId && !db.prepare('SELECT 1 FROM agents WHERE id=?').get(body.assigneeAgentId)) return res.status(404).json({ error: 'Assignee agent not found' });
   if (body.roleId && !db.prepare('SELECT 1 FROM roles WHERE id=?').get(body.roleId)) return res.status(404).json({ error: 'Role not found' });
   const timestamp = now();
-  const value = { id: id('task'), title: body.title, description: body.description, status: body.status, priority: body.priority, assignee_agent_id: body.assigneeAgentId ?? null, role_id: body.roleId ?? null, payload: JSON.stringify(body.payload), result: null, created_at: timestamp, updated_at: timestamp };
+  const value = { id: id('task'), title: body.title, description: body.description, status: body.status, priority: body.priority, assignee_agent_id: body.assigneeAgentId || null, role_id: body.roleId || null, payload: JSON.stringify(body.payload), result: null, created_at: timestamp, updated_at: timestamp };
   db.prepare('INSERT INTO tasks (id,title,description,status,priority,assignee_agent_id,role_id,payload,result,created_at,updated_at) VALUES (@id,@title,@description,@status,@priority,@assignee_agent_id,@role_id,@payload,@result,@created_at,@updated_at)').run(value);
   res.status(201).json({ ...value, assigneeAgentId: value.assignee_agent_id, roleId: value.role_id, payload: body.payload });
 });
@@ -228,26 +373,69 @@ organizationRouter.get('/tasks', (req, res) => {
   if (clauses.length) sql += ' WHERE ' + clauses.join(' AND ');
   sql += ' ORDER BY t.created_at DESC';
   const rows = db.prepare(sql).all(...params) as any[];
-  res.json(rows.map(t => ({ ...t, assigneeAgentId: t.assignee_agent_id, roleId: t.role_id, payload: JSON.parse(t.payload) })));
+  res.json(rows.map(taskResponse));
+});
+organizationRouter.get('/tasks/:id', (req, res) => {
+  const task = db.prepare('SELECT t.*, a.name AS assignee_name, r.name AS role_name FROM tasks t LEFT JOIN agents a ON a.id=t.assignee_agent_id LEFT JOIN roles r ON r.id=t.role_id WHERE t.id=?').get(req.params.id);
+  if (!task) return res.status(404).json({ error: 'Task not found' });
+  res.json(taskResponse(task));
 });
 organizationRouter.patch('/tasks/:id', (req, res) => {
   const task = db.prepare('SELECT * FROM tasks WHERE id=?').get(req.params.id) as any;
   if (!task) return res.status(404).json({ error: 'Task not found' });
-  const schema = taskSchema.partial().extend({ result: z.unknown().optional() });
-  const body = schema.safeParse(req.body);
-  if (!body.success) return res.status(400).json({ error: 'Validation failed', details: body.error.flatten() });
-  const patch = body.data;
-  db.prepare(`UPDATE tasks SET title=COALESCE(?,title),description=COALESCE(?,description),status=COALESCE(?,status),priority=COALESCE(?,priority),assignee_agent_id=COALESCE(?,assignee_agent_id),role_id=COALESCE(?,role_id),payload=COALESCE(?,payload),result=COALESCE(?,result),updated_at=? WHERE id=?`).run(
-    patch.title ?? null, patch.description ?? null, patch.status ?? null, patch.priority ?? null,
-    patch.assigneeAgentId ?? null, patch.roleId ?? null,
-    patch.payload ? JSON.stringify(patch.payload) : null,
-    patch.result === undefined ? null : JSON.stringify(patch.result), now(), req.params.id
-  );
+  const patch = parsePatch(taskSchema.partial().extend({ result: z.unknown().optional() }), req.body, res); if (!patch) return;
+  if (patch.assigneeAgentId && !db.prepare('SELECT 1 FROM agents WHERE id=?').get(patch.assigneeAgentId)) return res.status(404).json({ error: 'Assignee agent not found' });
+  if (patch.roleId && !db.prepare('SELECT 1 FROM roles WHERE id=?').get(patch.roleId)) return res.status(404).json({ error: 'Role not found' });
+  const next = {
+    title: patch.title ?? task.title,
+    description: patch.description ?? task.description,
+    status: patch.status ?? task.status,
+    priority: patch.priority ?? task.priority,
+    assignee_agent_id: patch.assigneeAgentId === undefined ? task.assignee_agent_id : patch.assigneeAgentId || null,
+    role_id: patch.roleId === undefined ? task.role_id : patch.roleId || null,
+    payload: patch.payload === undefined ? task.payload : JSON.stringify(patch.payload),
+    result: patch.result === undefined ? task.result : JSON.stringify(patch.result),
+    updated_at: now(),
+    id: task.id
+  };
+  db.prepare('UPDATE tasks SET title=@title,description=@description,status=@status,priority=@priority,assignee_agent_id=@assignee_agent_id,role_id=@role_id,payload=@payload,result=@result,updated_at=@updated_at WHERE id=@id').run(next);
   res.json(db.prepare('SELECT * FROM tasks WHERE id=?').get(req.params.id));
+});
+
+// 领取任务：把这台主机的智能体名下最早的一条待执行任务改成执行中，同一条任务只会被领到一次
+organizationRouter.post('/tasks/claim', (req, res) => {
+  const body = parse(claimSchema, req.body, res); if (!body) return;
+  const prefix = `${body.hostname}:`;
+  const agentIds = [body.agentId];
+  for (const row of db.prepare('SELECT id,report_key FROM agents WHERE report_key IS NOT NULL').all() as Array<{ id: string; report_key: string }>) {
+    if (row.report_key.startsWith(prefix)) agentIds.push(row.id);
+  }
+  const outcome = db.transaction(() => {
+    const task = db.prepare(`SELECT * FROM tasks WHERE status='assigned' AND assignee_agent_id IN (${agentIds.map(() => '?').join(',')}) ORDER BY created_at ASC LIMIT 1`).get(...agentIds) as any;
+    if (!task) return null;
+    const claimed = db.prepare("UPDATE tasks SET status='running',result=NULL,updated_at=? WHERE id=? AND status='assigned'").run(now(), task.id);
+    if (claimed.changes !== 1) return null;
+    const assignee = db.prepare('SELECT report_key FROM agents WHERE id=?').get(task.assignee_agent_id) as { report_key: string | null } | undefined;
+    return { task: { ...task, status: 'running', result: null }, agentKey: assignee?.report_key?.startsWith(prefix) ? assignee.report_key.slice(prefix.length) : null };
+  })();
+  if (!outcome) return res.json({ task: null });
+  res.json({ task: taskResponse(outcome.task), agentKey: outcome.agentKey });
+});
+
+// 完成上报：只在任务仍是执行中时生效，避免覆盖页面上的挂起和改派
+organizationRouter.post('/tasks/:id/finish', (req, res) => {
+  const task = db.prepare('SELECT id,status,result FROM tasks WHERE id=?').get(req.params.id) as { id: string; status: string; result: string | null } | undefined;
+  if (!task) return res.status(404).json({ error: 'Task not found' });
+  const body = parse(finishSchema, req.body, res); if (!body) return;
+  const updated = db.prepare("UPDATE tasks SET status=?,result=?,updated_at=? WHERE id=? AND status='running'").run(body.status, body.result === undefined ? task.result : JSON.stringify(body.result), now(), task.id);
+  if (updated.changes !== 1) return res.status(409).json({ error: 'Task is not running' });
+  res.json(taskResponse(db.prepare('SELECT * FROM tasks WHERE id=?').get(task.id)));
 });
 
 organizationRouter.post('/workflows', (req, res) => {
   const body = parse(workflowSchema, req.body, res); if (!body) return;
+  const referenceError = stepReferenceError(body.definition);
+  if (referenceError) return res.status(404).json({ error: referenceError });
   const timestamp = now();
   const value = { id: id('workflow'), name: body.name, description: body.description, definition: JSON.stringify(body.definition), status: body.status, created_at: timestamp, updated_at: timestamp };
   db.prepare('INSERT INTO workflows (id,name,description,definition,status,created_at,updated_at) VALUES (@id,@name,@description,@definition,@status,@created_at,@updated_at)').run(value);
@@ -260,16 +448,20 @@ organizationRouter.post('/workflows/:id/run', (req, res) => {
   const workflow = db.prepare('SELECT * FROM workflows WHERE id=?').get(req.params.id) as any;
   if (!workflow) return res.status(404).json({ error: 'Workflow not found' });
   const definition = JSON.parse(workflow.definition) as Array<{ id?: string; type: string; agentId?: string; roleId?: string; resourceIds: string[] }>;
-  const createdTasks: any[] = [];
-  for (const [index, step] of definition.entries()) {
-    const taskId = id('task'); const timestamp = now();
-    const agentId = step.agentId ?? null; const roleId = step.roleId ?? null;
-    db.prepare('INSERT INTO tasks (id,title,description,status,priority,assignee_agent_id,role_id,payload,result,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
-      taskId, `${workflow.name} · Step ${index + 1}`, step.type, 'pending', 'normal', agentId, roleId,
-      JSON.stringify({ workflowId: workflow.id, stepId: step.id ?? `step_${index + 1}`, resourceIds: step.resourceIds }), null, timestamp, timestamp
-    );
-    createdTasks.push(taskId);
-  }
+  const referenceError = stepReferenceError(definition);
+  if (referenceError) return res.status(404).json({ error: referenceError });
+  const insertTask = db.prepare('INSERT INTO tasks (id,title,description,status,priority,assignee_agent_id,role_id,payload,result,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+  const createdTasks: string[] = [];
+  db.transaction(() => {
+    for (const [index, step] of definition.entries()) {
+      const taskId = id('task'); const timestamp = now();
+      insertTask.run(
+        taskId, `${workflow.name} · Step ${index + 1}`, step.type, 'pending', 'normal', step.agentId ?? null, step.roleId ?? null,
+        JSON.stringify({ workflowId: workflow.id, stepId: step.id ?? `step_${index + 1}`, resourceIds: step.resourceIds ?? [] }), null, timestamp, timestamp
+      );
+      createdTasks.push(taskId);
+    }
+  })();
   res.status(201).json({ workflowId: workflow.id, runId: id('run'), tasks: createdTasks });
 });
 organizationRouter.delete('/workflows/:id', (req, res) => {
@@ -307,7 +499,7 @@ function teamBindings(teamId: string) {
   const members = db.prepare(`SELECT a.*, r.name AS role_name FROM team_members tm JOIN agents a ON a.id=tm.agent_id LEFT JOIN roles r ON r.id=a.role_id WHERE tm.team_id=?`).all(teamId) as any[];
   const workflows = db.prepare(`SELECT w.* FROM team_workflows tw JOIN workflows w ON w.id=tw.workflow_id WHERE tw.team_id=? ORDER BY w.created_at DESC`).all(teamId) as any[];
   return {
-    members: members.map(member => ({ ...member, roleId: member.role_id, isActive: Boolean(member.is_active) })),
+    members: members.map(member => agentResponse(member)),
     agentIds: members.map(member => member.id),
     workflows: workflows.map(workflow => ({ ...workflow, definition: JSON.parse(workflow.definition) })),
     workflowIds: workflows.map(workflow => workflow.id)
@@ -326,7 +518,7 @@ organizationRouter.get('/teams/:id', (req, res) => {
 organizationRouter.patch('/teams/:id', (req, res) => {
   const existing = db.prepare('SELECT * FROM teams WHERE id=?').get(req.params.id) as any;
   if (!existing) return res.status(404).json({ error: 'Team not found' });
-  const body = parse(teamSchema.partial(), req.body, res); if (!body) return;
+  const body = parsePatch(teamSchema.partial(), req.body, res); if (!body) return;
   if (body.agentIds) {
     for (const agentId of body.agentIds) {
       if (!db.prepare('SELECT 1 FROM agents WHERE id=?').get(agentId)) return res.status(404).json({ error: `Agent not found: ${agentId}` });
