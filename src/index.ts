@@ -21,6 +21,7 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 });
 
 const port = Number(process.env.PORT ?? 3999);
-app.listen(port, () => {
-  console.log(`LiteFlow Agent Organizer listening on http://localhost:${port}`);
+const host = process.env.HOST ?? '0.0.0.0';
+app.listen(port, host, () => {
+  console.log(`LiteFlow Agent Organizer listening on http://${host}:${port}`);
 });

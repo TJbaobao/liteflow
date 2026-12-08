@@ -11,6 +11,7 @@ let selectedTeamAgentIds = new Set();
 let selectedTeamWorkflowIds = new Set();
 let dashboardTasks = [];
 let activeRequirementStatus = '全部';
+let openRequirementMenuId = '';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]);
@@ -623,10 +624,21 @@ function renderRequirementsWorkspace() {
     return `<section class="agile-column" data-stage="${escapeHtml(stage)}">
       <div class="agile-column-header"><div><strong>${escapeHtml(stage)}</strong><span>${tasks.length} 项需求</span></div>${stage === '需求登记' ? '<button class="agile-add-card" data-add-stage="需求登记" title="在需求登记新增需求">＋</button>' : ''}</div>
       <div class="agile-card-list" data-drop-stage="${escapeHtml(stage)}">
-        ${tasks.length ? tasks.map(task => `<article class="agile-card" draggable="true" data-task-id="${escapeHtml(task.id)}">
-          <strong class="agile-card-title" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</strong>
-          <div class="agile-card-footer"><span class="agile-card-agent-label">跟进智能体</span><span class="agile-assignee" title="${escapeHtml(task.assignee_name || '未分配')}">${escapeHtml(task.assignee_name || '未分配')}</span></div>
-        </article>`).join('') : '<div class="agile-empty">拖拽需求到此列</div>'}
+        ${tasks.length ? tasks.map(task => {
+          const stageIndex = stages.indexOf(stage);
+          const nextStage = stageIndex >= 0 && stageIndex < stages.length - 1 ? stages[stageIndex + 1] : '';
+          const stageClass = `stage-color-${stageIndex + 1}`;
+          return `<article class="agile-card ${stageClass}" draggable="true" data-task-id="${escapeHtml(task.id)}">
+            <button class="agile-card-menu-button" data-card-menu="${escapeHtml(task.id)}" title="操作">⋯</button>
+            <div class="agile-card-menu ${openRequirementMenuId === task.id ? 'open' : ''}" data-card-menu-panel="${escapeHtml(task.id)}">
+              <button data-transfer-task="${escapeHtml(task.id)}">扭转状态</button>
+              <button data-suspend-task="${escapeHtml(task.id)}">${task.status === 'cancelled' ? '解除挂起' : '挂起'}</button>
+            </div>
+            <strong class="agile-card-title" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</strong>
+            <div class="agile-card-footer"><span class="agile-card-agent-label">跟进智能体</span><span class="agile-assignee" title="${escapeHtml(task.assignee_name || '未分配')}">${escapeHtml(task.assignee_name || '未分配')}</span></div>
+            ${nextStage ? `<button class="agile-next-button" data-next-stage="${escapeHtml(nextStage)}" title="流转到${escapeHtml(nextStage)}">${escapeHtml(nextStage)} →</button>` : ''}
+          </article>`;
+        }).join('') : '<div class="agile-empty">拖拽需求到此列</div>'}
       </div>
     </section>`;
   }).join('');
@@ -712,6 +724,54 @@ $('requirementForm').addEventListener('submit', async event => {
 });
 
 $('requirementsWorkspace').addEventListener('click', async event => {
+  const menuTaskId = event.target.dataset.cardMenu;
+  if (menuTaskId) {
+    event.stopPropagation();
+    openRequirementMenuId = openRequirementMenuId === menuTaskId ? '' : menuTaskId;
+    renderRequirementsWorkspace();
+    return;
+  }
+
+  const transferTaskId = event.target.dataset.transferTask;
+  if (transferTaskId) {
+    event.stopPropagation();
+    const task = dashboardTasks.find(item => item.id === transferTaskId);
+    if (!task) return;
+    openRequirementMenuId = '';
+    openRequirementModal(getRequirementStage(task), task);
+    return;
+  }
+
+  const suspendTaskId = event.target.dataset.suspendTask;
+  if (suspendTaskId) {
+    event.stopPropagation();
+    const task = dashboardTasks.find(item => item.id === suspendTaskId);
+    if (!task) return;
+    const suspended = task.status !== 'cancelled';
+    const response = await fetch(`/api/tasks/${encodeURIComponent(suspendTaskId)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: suspended ? 'cancelled' : 'pending', payload: { ...(task.payload || {}), suspended } })
+    });
+    openRequirementMenuId = '';
+    if (response.ok) await loadDashboard();
+    return;
+  }
+
+  openRequirementMenuId = '';
+  const nextStage = event.target.dataset.nextStage;
+  if (nextStage) {
+    event.stopPropagation();
+    const card = event.target.closest('[data-task-id]');
+    if (!card) return;
+    const task = dashboardTasks.find(item => item.id === card.dataset.taskId);
+    if (!task) return;
+    const response = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payload: { ...(task.payload || {}), stage: nextStage, forceTransfer: true } })
+    });
+    if (response.ok) await loadDashboard();
+    return;
+  }
   const addStage = event.target.dataset.addStage;
   if (addStage) openRequirementModal(addStage);
   const card = event.target.closest('[data-task-id]');

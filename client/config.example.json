@@ -1,0 +1,10 @@
+{
+  "liteflowUrl": "http://127.0.0.1:3999",
+  "host": "127.0.0.1",
+  "port": 4001,
+  "agentName": "LiteFlow Agent",
+  "agentDescription": "Cross-platform LiteFlow agent worker",
+  "agentRoleId": "",
+  "agentId": "",
+  "pollIntervalMs": 5000
+}

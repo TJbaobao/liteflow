@@ -213,9 +213,19 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .agile-add-card { width:26px;height:26px;border:0;border-radius:6px;background:white;color:#69738a;cursor:pointer;font-size:15px; }
 .agile-card-list { display:grid;gap:8px;min-height:450px;border-radius:8px;transition:.15s; }
 .agile-card-list.drag-over { background:#e2def8;box-shadow:inset 0 0 0 2px #b9b2df; }
-.agile-card { height:92px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;background:white;border:1px solid #e5e9f1;border-radius:8px;padding:10px;box-shadow:0 2px 7px rgba(23,32,51,.04);cursor:pointer; }
+.agile-card { height:112px;min-height:112px;display:flex;flex-direction:column;justify-content:flex-start;gap:8px;border:1px solid #e5e9f1;border-radius:8px;padding:10px;box-shadow:0 2px 7px rgba(23,32,51,.04);cursor:pointer; }
+.stage-color-1 { background:#eef5ff;border-left:3px solid #78a7d2; }
+.stage-color-2 { background:#f1efff;border-left:3px solid #8c82d8; }
+.stage-color-3 { background:#fff5df;border-left:3px solid #dfa94d; }
+.stage-color-4 { background:#edf7f1;border-left:3px solid #73a884; }
+.stage-color-5 { background:#fcefeb;border-left:3px solid #dc907d; }
+.stage-color-6 { background:#eef8fb;border-left:3px solid #75adc2; }
+.stage-color-7 { background:#f5effa;border-left:3px solid #a07dbb; }
+.stage-color-8 { background:#edf1f7;border-left:3px solid #7e91a8; }
+.stage-color-9 { background:#eaf5ed;border-left:3px solid #65a66f; }
 .agile-card-title { height:38px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12px;line-height:1.45; }
-.agile-card-footer { display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:7px; }
+.agile-card-title { padding-right:28px; }
+.agile-card-footer { display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:7px;padding-right:132px; }
 .agile-card-agent-label { color:#98a1b2;font-size:9px;white-space:nowrap; }
 .agile-assignee { max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#69738a;font-size:10px;text-align:right; }
 .requirement-form { display:grid;gap:14px;padding:20px; }
@@ -224,3 +234,10 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 #requirementStageRow[hidden] { display:none!important; }
 .requirement-form .checkbox-label { display:flex!important;grid-template-columns:16px 1fr;align-items:center!important;gap:8px!important;padding-top:18px; }
 .requirement-form .checkbox-label input { width:16px!important;height:16px!important;padding:0!important;margin:0!important; }
+.agile-next-button { position:absolute;right:8px;bottom:7px;height:24px;max-width:124px;border:1px solid #6554c0;border-radius:12px;background:#6554c0;color:white;padding:2px 8px;font-size:9px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;z-index:2; }
+.agile-next-button:hover { background:#4f42a3; }
+.agile-card-menu-button { position:absolute;top:7px;right:7px;width:24px;height:24px;border:1px solid rgba(101,84,192,.18);border-radius:6px;background:rgba(255,255,255,.86);color:#69738a;line-height:20px;font-size:16px;cursor:pointer;z-index:4; }
+.agile-card-menu { display:none;position:absolute;z-index:5;top:34px;right:7px;width:105px;background:white;border:1px solid #dde2ec;border-radius:8px;padding:4px;box-shadow:0 8px 24px rgba(23,32,51,.14); }
+.agile-card-menu.open { display:grid;gap:2px; }
+.agile-card-menu button { border:0;border-radius:5px;background:white;color:#69738a;text-align:left;padding:7px 8px;font-size:10px;cursor:pointer; }
+.agile-card-menu button:hover { background:#f1f3f8;color:#172033; }
