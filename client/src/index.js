@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanLocalAgents } from './localAgents.js';
+import { createSkillUploader } from './resourceUpload.js';
 import { EXEC_PERMISSIONS, buildPrompt, execProblem, runAgent, supportsExec } from './taskRunner.js';
 
 const envPath = fileURLToPath(new URL('../.env', import.meta.url));
@@ -40,6 +41,8 @@ const port = Number(process.env.CLIENT_PORT || 4001);
 const pollIntervalMs = Number(process.env.POLL_INTERVAL_MS || 5000);
 const scanIntervalMs = Number(process.env.SCAN_INTERVAL_MS || 15000);
 const reportLocalAgentsEnabled = !['0', 'false', 'off', 'no'].includes((process.env.REPORT_LOCAL_AGENTS || '').trim().toLowerCase());
+// 关闭后技能和 MCP 只报名称，也不上传技能文件
+const reportDetails = !['0', 'false', 'off', 'no'].includes((process.env.REPORT_CAPABILITY_DETAILS || '').trim().toLowerCase());
 const execEnabled = ['1', 'true', 'on', 'yes'].includes((process.env.EXEC_ENABLED || '').trim().toLowerCase());
 const execPermission = EXEC_PERMISSIONS.includes(process.env.EXEC_PERMISSION) ? process.env.EXEC_PERMISSION : 'workspace';
 const execAgent = process.env.EXEC_AGENT || 'codex';
@@ -142,9 +145,9 @@ function resolveExecWorkdir() {
 const execWorkdirState = resolveExecWorkdir();
 const execWorkdir = execWorkdirState.dir || '';
 
-async function request(method, path, body) {
+async function request(method, path, body, timeoutMs = 8000) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   try {
     response = await fetch(`${liteflowUrl}${path}`, {
@@ -201,12 +204,39 @@ async function heartbeat() {
   lastSyncAt = new Date().toISOString();
 }
 
+// 把技能文件传给主服务：文件可能比较大，给一分钟；失败时返回原因
+async function sendSkillUpload(path, body) {
+  try {
+    await request('POST', path, body, 60000);
+    return '';
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+const skillUploader = createSkillUploader({ hostname, send: sendSkillUpload, log: message => console.log(`[LiteFlow Client] ${message}`) });
+let uploadAllowed = null;
+let uploadDeniedLoggedAt = 0;
+
+// 上传技能文件等于把本机文件传给主服务，和执行任务一样要求主服务开启了访问令牌；没有开启时每分钟只提示一次
+async function handleResourceUploads(uploads) {
+  if (!Array.isArray(uploads) || !uploads.length || !reportDetails || !apiToken) return;
+  if (uploadAllowed !== true) uploadAllowed = await serverRequiresToken();
+  if (!uploadAllowed) {
+    if (Date.now() - uploadDeniedLoggedAt >= 60000) {
+      uploadDeniedLoggedAt = Date.now();
+      console.warn('[LiteFlow Client] 主服务没有设置 API_TOKEN，为安全起见不上传技能文件');
+    }
+    return;
+  }
+  await skillUploader.handle(uploads);
+}
+
 // 检查本机的智能体并主动上报；进程扫描有耗时，两次扫描之间复用上一次的结果
 async function reportLocalAgents() {
   if (!reportLocalAgentsEnabled) return;
   if (!localScan || Date.now() - localScan.scannedAt >= scanIntervalMs) {
     const firstScan = !localScan;
-    localScan = await scanLocalAgents();
+    localScan = await scanLocalAgents({ details: reportDetails });
     localAgents = localScan.agents;
     if (firstScan) {
       const summary = localAgents.map(agent => `${agent.name}（${agent.running ? '运行中' : '未运行'}）`).join('、');
@@ -215,7 +245,9 @@ async function reportLocalAgents() {
   }
   // 只有本机会让它执行任务的智能体才标记为可执行，页面上据此提示
   const agents = localAgents.map(agent => ({ ...agent, executable: execReady && supportsExec(agent.key) && Boolean(agent.path) }));
-  await request('POST', '/api/agents/report', { node: { hostname, platform: process.platform }, agents });
+  const result = await request('POST', '/api/agents/report', { node: { hostname, platform: process.platform }, agents });
+  // 主服务可以在上报的响应里请这台机器上传已上架技能的文件
+  await handleResourceUploads(result?.uploads);
 }
 
 // 执行任务等于让主服务遥控本机，所以要求主服务开启访问令牌：用一个错误的令牌请求一次，被拒绝才说明开启了

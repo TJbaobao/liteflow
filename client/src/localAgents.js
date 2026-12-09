@@ -4,13 +4,16 @@ import path from 'node:path';
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { parseToml } from './toml.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 const home = os.homedir();
 const MAX_NAMES = 500;
+// 技能说明只保留开头这么多字符，上报内容不至于太大
+const MAX_DESCRIPTION = 200;
 
-// 内置清单：描述每种本机智能体的识别方式。技能目录和 MCP 配置只读取名称。
+// 内置清单：描述每种本机智能体的识别方式，以及技能目录和 MCP 配置的位置
 export const AGENT_CATALOG = [
   {
     key: 'codex', name: 'Codex', commands: ['codex'], configDirs: ['.codex'], process: /\bcodex\b/i,
@@ -35,22 +38,28 @@ export const AGENT_CATALOG = [
   {
     key: 'gemini', name: 'Gemini CLI', commands: ['gemini'], configDirs: ['.gemini'], process: /\bgemini\b/i,
     skillsDirs: ['.gemini/skills'],
-    mcpConfigs: [{ file: '.gemini/settings.json', format: 'json', key: 'mcpServers' }]
+    // url 表示 SSE、httpUrl 表示 HTTP，没有 type 字段
+    mcpConfigs: [{ file: '.gemini/settings.json', format: 'json', key: 'mcpServers', urlIsSse: true }]
   },
   {
     key: 'zcode', name: 'ZCode', commands: ['zcode'], configDirs: ['.zcode'], process: /\bzcode\b/i,
     skillsDirs: ['.zcode/skills'],
-    mcpConfigs: []
+    // key 可以用点分多层
+    mcpConfigs: [{ file: '.zcode/cli/config.json', format: 'json', key: 'mcp.servers' }]
   },
   {
     key: 'opencode', name: 'OpenCode', commands: ['opencode'], configDirs: ['.config/opencode', '.opencode'], process: /\bopencode\b/i,
     skillsDirs: ['.config/opencode/skills', '.opencode/skills'],
-    mcpConfigs: [{ file: '.config/opencode/opencode.json', format: 'json', key: 'mcp' }, { file: '.config/opencode/opencode.jsonc', format: 'jsonc', key: 'mcp' }]
+    // 新版把服务放在 mcp.servers 下，旧版直接放在 mcp 下
+    mcpConfigs: [
+      { file: '.config/opencode/opencode.json', format: 'json', key: 'mcp.servers', fallbackKey: 'mcp' },
+      { file: '.config/opencode/opencode.jsonc', format: 'jsonc', key: 'mcp.servers', fallbackKey: 'mcp' }
+    ]
   },
   {
     key: 'qwen', name: 'Qwen Code', commands: ['qwen'], configDirs: ['.qwen'], process: /\bqwen\b/i,
     skillsDirs: ['.qwen/skills'],
-    mcpConfigs: [{ file: '.qwen/settings.json', format: 'json', key: 'mcpServers' }]
+    mcpConfigs: [{ file: '.qwen/settings.json', format: 'json', key: 'mcpServers', urlIsSse: true }]
   }
 ];
 
@@ -118,8 +127,43 @@ function versionOf(entry) {
   return { command, path: findOnPath(command), version: versionCache.get(entry.key) };
 }
 
-function listSkillNames(directories) {
-  const names = new Set();
+// 技能说明取 SKILL.md 开头 description 字段：支持单行、加引号，以及 > 和 | 两种多行写法
+function skillDescription(directory) {
+  let text;
+  try {
+    const handle = fs.openSync(path.join(directory, 'SKILL.md'), 'r');
+    const buffer = Buffer.alloc(8192);
+    const length = fs.readSync(handle, buffer, 0, buffer.length, 0);
+    fs.closeSync(handle);
+    text = buffer.subarray(0, length).toString('utf8');
+  } catch {
+    return '';
+  }
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const end = lines.findIndex((line, index) => index > 0 && line.trim() === '---');
+  if (lines[0]?.trim() !== '---' || end < 0) return '';
+  const fields = lines.slice(1, end);
+  const start = fields.findIndex(line => /^description\s*:/.test(line));
+  if (start < 0) return '';
+  const first = fields[start].replace(/^description\s*:\s*/, '').trim();
+  let value = first;
+  if (/^[>|][+-]?$/.test(first)) {
+    const block = [];
+    for (const line of fields.slice(start + 1)) {
+      // 不再缩进，说明多行内容到此为止
+      if (line.trim() && !/^\s/.test(line)) break;
+      block.push(line.trim());
+    }
+    value = block.join(' ');
+  } else if (first.length > 1 && (first.startsWith('"') || first.startsWith("'")) && first.endsWith(first[0])) {
+    value = first.slice(1, -1);
+  }
+  return value.replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPTION);
+}
+
+// 列出技能目录下的技能：名称、所在目录（相对用户主目录）和说明。同名的技能以先遇到的目录为准
+function listSkills(directories) {
+  const skills = new Map();
   for (const directory of directories) {
     let entries;
     try {
@@ -128,13 +172,16 @@ function listSkillNames(directories) {
       continue;
     }
     for (const entry of entries) {
-      // 技能目录可能是指向别处的链接，按链接指向的实际类型判断；隐藏目录不算技能
+      if (entry.name.startsWith('.') || skills.has(entry.name)) continue;
       try {
-        if (!entry.name.startsWith('.') && fs.statSync(path.join(home, directory, entry.name)).isDirectory()) names.add(entry.name);
+        // 技能目录可能是指向别处的链接，按链接指向的实际类型判断；隐藏目录不算技能
+        const full = path.join(home, directory, entry.name);
+        if (!fs.statSync(full).isDirectory()) continue;
+        skills.set(entry.name, { name: entry.name, dir: directory, description: skillDescription(full) });
       } catch { /* 链接失效等情况跳过 */ }
     }
   }
-  return [...names].sort();
+  return [...skills.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 function stripJsonComments(text) {
@@ -149,9 +196,89 @@ export function tomlMcpNames(text) {
   return names;
 }
 
-// 只取出 MCP 服务的名称，不读取地址、命令或环境变量
-function listMcpNames(configs) {
-  const names = new Set();
+// 名称里带这些词的开关和查询参数，值按密钥处理并打码。只是尽力而为，密钥不应该写在参数或地址里
+const SECRET_NAME = /token|key|secret|password|passwd|pwd|credential|auth/i;
+
+function maskSecrets(value) {
+  const text = String(value ?? '');
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+    // 地址：去掉“用户名:密码@”，再把名称像密钥的查询参数的值打码
+    return text
+      .replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/i, '$1')
+      .replace(/([?&])([^=&\s]+)=([^&\s]*)/gi, (match, separator, key) => (SECRET_NAME.test(key) ? `${separator}${key}=***` : match));
+  }
+  const equals = text.indexOf('=');
+  // 形如 --token=xxx 的参数
+  if (text.startsWith('-') && equals > 0 && SECRET_NAME.test(text.slice(0, equals).replace(/^-+/, ''))) return `${text.slice(0, equals + 1)}***`;
+  return text;
+}
+
+// 参数里形如 --api-key xxx 的写法：开关后面的那一项是它的值
+function maskArgs(args) {
+  return args.map((arg, index) => {
+    const masked = maskSecrets(arg);
+    if (masked !== arg) return masked;
+    const previous = String(args[index - 1] ?? '');
+    return /^--[^\s=]+$/.test(previous) && SECRET_NAME.test(previous.slice(2)) ? '***' : arg;
+  });
+}
+
+function objectKeys(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).slice(0, 100) : [];
+}
+
+// 汇总环境变量的名称：对象取键名，数组（env_vars 这类名单）和字符串本身就是名称
+function envNames(...sources) {
+  const names = [];
+  for (const source of sources) {
+    for (const name of typeof source === 'string' ? [source] : Array.isArray(source) ? source : objectKeys(source)) {
+      if (typeof name === 'string' && name.trim() && !names.includes(name.trim())) names.push(name.trim());
+    }
+  }
+  return names.slice(0, 100);
+}
+
+// 从配置里的一项取出安装需要的定义。环境变量和请求头只保留名称，值始终留在本机
+export function mcpDefinition(name, config, { urlIsSse = false } = {}) {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return { name };
+  // OpenCode 把命令和参数写在同一个数组里，环境变量叫 environment
+  const [head, ...rest] = Array.isArray(config.command) ? config.command.map(String) : [];
+  const command = typeof config.command === 'string' ? config.command.trim() : (head || '').trim();
+  // Gemini CLI 和 Qwen Code 里 httpUrl 是 HTTP、url 是 SSE
+  const httpUrl = typeof config.httpUrl === 'string' ? config.httpUrl.trim() : '';
+  const rawUrl = typeof config.url === 'string' ? config.url.trim() : '';
+  const address = httpUrl || rawUrl;
+  // 地址和命令都有时按远程服务处理（Gemini CLI 和 Qwen Code 也是这个优先级）。地址里的用户名密码和像密钥的参数会打码
+  if (address) {
+    const env = envNames(config.env, config.env_vars, config.bearer_token_env_var);
+    const headers = objectKeys(config.headers ?? config.http_headers);
+    const transport = config.type === 'http' || httpUrl ? 'http' : config.type === 'sse' || urlIsSse ? 'sse' : 'http';
+    return { name, transport, url: maskSecrets(address), ...(env.length ? { env } : {}), ...(headers.length ? { headers } : {}) };
+  }
+  if (command) {
+    const env = envNames(config.env ?? config.environment, config.env_vars);
+    return { name, transport: 'stdio', command, args: maskArgs(Array.isArray(config.args) ? config.args.map(String) : rest), ...(env.length ? { env } : {}) };
+  }
+  return { name };
+}
+
+// 同名的 MCP 以先读到的文件为准；之前只有名称的，用带定义的版本补上
+function addMcp(servers, name, definition) {
+  if (typeof name !== 'string' || !name.trim() || name.length > 200) return;
+  const known = servers.get(name);
+  if (!known || Object.keys(known).length === 1) servers.set(name, definition);
+}
+
+// 配置文件里放 MCP 服务的那张表；key 可以用点分多层（如 mcp.servers）
+function mcpTable(content, config) {
+  const lookup = keyPath => keyPath.split('.').reduce((node, part) => (node && typeof node === 'object' ? node[part] : undefined), content);
+  const table = lookup(config.key) ?? lookup(config.fallbackKey ?? '');
+  return table && typeof table === 'object' && !Array.isArray(table) ? table : {};
+}
+
+// 读出各配置文件里的 MCP 服务：名称，以及启动命令、参数或地址；环境变量和请求头只有名称
+function listMcpServers(configs) {
+  const servers = new Map();
   for (const config of configs) {
     let text = '';
     try {
@@ -160,7 +287,15 @@ function listMcpNames(configs) {
       continue;
     }
     if (config.format === 'toml') {
-      for (const name of tomlMcpNames(text)) names.add(name);
+      for (const name of tomlMcpNames(text)) addMcp(servers, name, { name });
+      // 写法解析不了时保持只有名称
+      let tables;
+      try {
+        tables = parseToml(text).mcp_servers;
+      } catch {
+        tables = null;
+      }
+      for (const [name, definition] of Object.entries(tables && typeof tables === 'object' ? tables : {})) addMcp(servers, name, mcpDefinition(name, definition, config));
       continue;
     }
     let content;
@@ -171,19 +306,20 @@ function listMcpNames(configs) {
     }
     if (!content || typeof content !== 'object') continue;
     if (config.format === 'claude-json') {
-      for (const name of Object.keys(content.mcpServers || {})) names.add(name);
+      for (const [name, definition] of Object.entries(content.mcpServers || {})) addMcp(servers, name, mcpDefinition(name, definition, config));
+      // 项目级的 MCP 跟着项目走，只取名称
       for (const project of Object.values(content.projects || {})) {
-        for (const name of Object.keys(project?.mcpServers || {})) names.add(name);
+        for (const name of Object.keys(project?.mcpServers || {})) addMcp(servers, name, { name });
       }
       continue;
     }
-    for (const name of Object.keys(content[config.key] || {})) names.add(name);
+    for (const [name, definition] of Object.entries(mcpTable(content, config))) addMcp(servers, name, mcpDefinition(name, definition, config));
   }
-  return [...names].sort();
+  return [...servers.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 // 检查本机的智能体：已安装 = 命令在 PATH 上、配置目录存在，或进程正在运行
-export async function scanLocalAgents() {
+export async function scanLocalAgents({ details = true } = {}) {
   const scannedAt = Date.now();
   const heads = (await listProcesses()).map(commandHead);
   const agents = AGENT_CATALOG.flatMap(entry => {
@@ -191,14 +327,17 @@ export async function scanLocalAgents() {
     const hasConfigDir = entry.configDirs.some(directory => fs.existsSync(path.join(home, directory)));
     const running = heads.some(head => entry.process.test(head));
     if (!resolved.path && !hasConfigDir && !running) return [];
+    const skills = listSkills(entry.skillsDirs);
+    const mcpServers = listMcpServers(entry.mcpConfigs);
     return [{
       key: entry.key,
       name: entry.name,
       version: resolved.version,
       path: resolved.path,
       running,
-      skills: listSkillNames(entry.skillsDirs).slice(0, MAX_NAMES),
-      mcpServers: listMcpNames(entry.mcpConfigs).slice(0, MAX_NAMES)
+      // 关闭详细上报时只报名称，和旧版本客户端一样
+      skills: (details ? skills : skills.map(skill => skill.name)).slice(0, MAX_NAMES),
+      mcpServers: (details ? mcpServers : mcpServers.map(server => server.name)).slice(0, MAX_NAMES)
     }];
   });
   return { scannedAt, durationMs: Date.now() - scannedAt, agents };
@@ -211,7 +350,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     .then(({ first, second }) => {
       console.log(JSON.stringify({
         durationMs: first.durationMs,
-        agents: second.agents.map(agent => ({ key: agent.key, name: agent.name, running: agent.running, version: agent.version, path: agent.path, skills: agent.skills.length, mcpServers: agent.mcpServers }))
+        agents: second.agents.map(agent => ({ key: agent.key, name: agent.name, running: agent.running, version: agent.version, path: agent.path, skills: agent.skills.length, skillsWithDescription: agent.skills.filter(skill => skill.description).length, mcpServers: agent.mcpServers.map(server => (Object.keys(server).length > 1 ? `${server.name}（含定义）` : server.name)) }))
       }, null, 2));
     }).catch(error => {
       console.error(error instanceof Error ? error.message : String(error));

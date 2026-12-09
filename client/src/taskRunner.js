@@ -32,10 +32,52 @@ export function supportsExec(agentKey) {
 
 export function buildPrompt(task) {
   const payload = task.payload || {};
-  const lines = ['请在当前工作目录中完成下面的任务。', '', '【任务标题】', task.title || '', '', '【任务描述】', task.description || '（无）'];
-  if (payload.stage) lines.push('', '【需求阶段】', String(payload.stage));
+  // 主服务在领取时附带的阶段说明和前面阶段的执行结果（见主服务 README 的“需求的流转”）；没有规则或前面还没执行过时没有这两段
+  const flow = payload.flow;
+  const hasFlow = Boolean(flow) && typeof flow === 'object';
+  const instruction = hasFlow && flow.instruction ? String(flow.instruction) : '';
+  // 按阶段执行时，任务标题和描述是整条需求的内容，智能体只做这个阶段的事。不先说明这一点，澄清、评审这些阶段会照着需求本身直接动手实现
+  const lines = instruction
+    ? ['这是一条需求流程中的一个阶段。下面的任务标题和描述是整条需求的内容，你只负责“这个阶段要做的事”，其余的工作由其他阶段完成。']
+    : ['请在当前工作目录中完成下面的任务。'];
+  if (instruction) {
+    if (payload.stage) lines.push('', '【需求阶段】', String(payload.stage));
+    lines.push('', '【这个阶段要做的事】', instruction);
+  }
+  lines.push('', '【任务标题】', task.title || '', '', '【任务描述】', task.description || '（无）');
+  if (payload.stage && !instruction) lines.push('', '【需求阶段】', String(payload.stage));
   if (payload.prdUrl) lines.push('', '【PRD 链接】', String(payload.prdUrl));
-  lines.push('', '【要求】', '1. 直接动手完成，不要只给出建议或步骤。', '2. 只在当前工作目录内改动文件。', '3. 回复的第一行必须写「【结果】完成」或「【结果】未完成」，如实填写；没有做到的任务不要写成完成。', '4. 最后用中文简要汇报：做了什么、改动了哪些文件、如何验证、还有哪些没有完成。');
+  if (hasFlow) {
+    const runs = Array.isArray(flow.runs) ? flow.runs.filter(run => Boolean(run) && typeof run === 'object' && run.stage) : [];
+    if (runs.length) {
+      const statusLabels = { completed: '完成', failed: '失败', incomplete: '未完成' };
+      lines.push('', '【前面阶段的执行结果】', ...runs.map(run => {
+        const status = statusLabels[run.status] || String(run.status || '');
+        return `- ${[run.stage, run.agentName, status].filter(Boolean).join(' · ')}\n  ${String(run.summary || '').replace(/\r?\n/g, '\n  ')}`;
+      }), '', '接着上面的结果做这个阶段的事，已经完成的部分不要重复做。');
+    }
+  }
+  // 主服务下发需求任务时附带的所属团队和团队资产（知识库、代码仓库等的地址）；任务没有所属团队时没有这一项
+  const team = payload.team;
+  if (team && typeof team === 'object') {
+    const intro = [team.name, team.description].filter(Boolean).join('：');
+    if (intro) lines.push('', '【所属团队】', String(intro));
+    const assets = Array.isArray(team.assets) ? team.assets : [];
+    if (assets.length) {
+      lines.push('', '【团队资产】', ...assets.map(item => {
+        const asset = item && typeof item === 'object' ? item : {};
+        return `- ${[asset.type, asset.name].filter(Boolean).join('｜') || '（未命名）'}${asset.url ? ` ${asset.url}` : ''}${asset.description ? `（${asset.description}）` : ''}`;
+      }), '', '需要相关的资料或代码时，可以使用上面团队资产的地址。');
+    }
+  }
+  // 按阶段执行时，这个阶段的产出可能就是问题和结论（比如澄清、验收），所以不要求“直接完成需求”，也允许不改文件
+  lines.push('', '【要求】',
+    instruction ? '1. 把“这个阶段要做的事”真正做完，不要只写计划或步骤；需求里其余的工作留给其他阶段。' : '1. 直接动手完成，不要只给出建议或步骤。',
+    '2. 只在当前工作目录内改动文件。',
+    '3. 回复的第一行必须写「【结果】完成」或「【结果】未完成」，如实填写；没有做到的任务不要写成完成。',
+    instruction
+      ? '4. 最后用中文简要汇报：这个阶段做了什么、结论是什么、改动了哪些文件（没有改动就写没有）、如何验证、还有哪些没有完成。'
+      : '4. 最后用中文简要汇报：做了什么、改动了哪些文件、如何验证、还有哪些没有完成。');
   return lines.join('\n').slice(0, MAX_PROMPT_CHARS);
 }
 

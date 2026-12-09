@@ -6,6 +6,9 @@ const databasePath = process.env.DATABASE_PATH ?? './data/liteflow.db';
 const absolutePath = path.resolve(databasePath);
 fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
 
+// 上传的资源文件和数据库放在同一个目录下，换数据库路径时文件目录也跟着换
+export const dataDirectory = path.dirname(absolutePath);
+
 export const db = new Database(absolutePath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
@@ -24,6 +27,7 @@ CREATE TABLE IF NOT EXISTS agents (
   description TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'offline',
   role_id TEXT,
+  role_ids TEXT NOT NULL DEFAULT '[]',
   metadata TEXT NOT NULL DEFAULT '{}',
   health_url TEXT NOT NULL DEFAULT '',
   is_active INTEGER NOT NULL DEFAULT 0,
@@ -73,6 +77,7 @@ CREATE TABLE IF NOT EXISTS teams (
   name TEXT NOT NULL UNIQUE,
   description TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'active',
+  assets TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -92,6 +97,26 @@ CREATE TABLE IF NOT EXISTS team_workflows (
   FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE CASCADE,
   FOREIGN KEY(workflow_id) REFERENCES workflows(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS task_events (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  stage TEXT NOT NULL DEFAULT '',
+  agent_id TEXT,
+  agent_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id);
 `);
 
 const agentColumns = db.prepare('PRAGMA table_info(agents)').all() as Array<{ name: string }>;
@@ -130,8 +155,20 @@ for (const [column, definition] of [
   if (!existingProbeColumns.has(column)) db.exec(`ALTER TABLE agents ADD COLUMN ${column} ${definition}`);
 }
 
+// 智能体的全部角色：角色 ID 的数组，第一个是主角色（role_id），一个智能体可以担任多个角色。
+// 功能上线前的库只有 role_id，这里补上这一列；原有的角色在文件末尾统一补进 role_ids
+if (!existingProbeColumns.has('role_ids')) {
+  db.exec("ALTER TABLE agents ADD COLUMN role_ids TEXT NOT NULL DEFAULT '[]'");
+}
+
 // 客户端主动上报的智能体按“主机名:智能体标识”唯一，重复上报只更新同一条记录
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_report_key ON agents(report_key) WHERE report_key IS NOT NULL');
+
+// 团队的资产（知识库、代码仓库等的地址）。功能上线前建的库没有这一列，启动时补上
+const teamColumns = db.prepare('PRAGMA table_info(teams)').all() as Array<{ name: string }>;
+if (!teamColumns.some(column => column.name === 'assets')) {
+  db.exec("ALTER TABLE teams ADD COLUMN assets TEXT NOT NULL DEFAULT '[]'");
+}
 
 const allowedRoles = [
   { id: 'role_product', name: '产品', description: '需求分析、产品规划与验收', permissions: ['需求管理', '产品规划', '验收评审'] },
@@ -149,3 +186,15 @@ for (const role of allowedRoles) {
 const rolePlaceholders = allowedRoles.map(() => '?').join(',');
 db.prepare(`UPDATE agents SET role_id=NULL WHERE role_id IS NOT NULL AND role_id NOT IN (${rolePlaceholders})`).run(...allowedRoles.map(role => role.id));
 db.prepare(`DELETE FROM roles WHERE name NOT IN (${rolePlaceholders})`).run(...allowedRoles.map(role => role.name));
+
+// role_ids 里只留还存在的角色，主角色 role_id 排在第一个。只有 role_id 的旧记录在这里补进 role_ids
+const existingRoleIds = new Set((db.prepare('SELECT id FROM roles').all() as Array<{ id: string }>).map(role => role.id));
+const syncAgentRoles = db.prepare('UPDATE agents SET role_id=?,role_ids=? WHERE id=?');
+for (const agent of db.prepare('SELECT id,role_id,role_ids FROM agents').all() as Array<{ id: string; role_id: string | null; role_ids: string }>) {
+  let stored: unknown = [];
+  try { stored = JSON.parse(agent.role_ids || '[]'); } catch { stored = []; }
+  const roleIds = [...new Set(Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string' && existingRoleIds.has(item)) : [])];
+  if (agent.role_id && existingRoleIds.has(agent.role_id) && !roleIds.includes(agent.role_id)) roleIds.unshift(agent.role_id);
+  const encoded = JSON.stringify(roleIds);
+  if (encoded !== agent.role_ids || (roleIds[0] ?? null) !== agent.role_id) syncAgentRoles.run(roleIds[0] ?? null, encoded, agent.id);
+}

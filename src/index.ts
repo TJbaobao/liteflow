@@ -4,6 +4,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import crypto from 'node:crypto';
 import { organizationRouter } from './routes/organization.js';
+import { statsRouter } from './routes/stats.js';
+import { isResourceUploadPath } from './resourceLibrary.js';
 
 const app = express();
 app.use(helmet());
@@ -11,7 +13,9 @@ app.use(helmet());
 const allowedOrigins = (process.env.CORS_ORIGIN ?? '').split(',').map(origin => origin.trim()).filter(Boolean);
 if (allowedOrigins.length) app.use(cors({ origin: allowedOrigins }));
 
-app.use(express.json({ limit: '2mb' }));
+const jsonBody = express.json({ limit: '2mb' });
+// 技能文件上传的请求体更大，不经过全局的限制，由对应的路由按自己的上限解析
+app.use((req, res, next) => (isResourceUploadPath(req.path) ? next() : jsonBody(req, res, next)));
 
 const apiToken = process.env.API_TOKEN ?? '';
 app.use('/api', (req, res, next) => {
@@ -25,6 +29,7 @@ app.use('/api', (req, res, next) => {
 });
 
 app.use('/api', organizationRouter);
+app.use('/api/stats', statsRouter);
 app.use(express.static('public'));
 
 app.get('/', (_req, res) => {

@@ -62,6 +62,11 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .form-grid { display:grid;grid-template-columns:1fr 1fr;gap:12px; }
 .checkbox-label { display:flex!important;grid-template-columns:auto!important;grid-auto-flow:column;justify-content:start;align-items:center; }
 .checkbox-label input { width:auto!important; }
+/* 智能体的角色可以多选：一组复选框，最小高度和旁边的下拉框一样 */
+#agentForm .agent-roles-field { display:grid;gap:7px;color:#69738a;font-size:12px;align-content:start; }
+#agentForm .checkbox-group { display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 11px;min-height:41px;border:1px solid #dde2ec;border-radius:8px;background:white; }
+#agentForm .checkbox-group label { display:flex!important;align-items:center;gap:6px!important;color:var(--text);font-size:13px;cursor:pointer; }
+#agentForm .checkbox-group input { width:15px!important;height:15px!important;margin:0!important;padding:0!important;accent-color:var(--primary);cursor:pointer; }
 .modal-actions { display:flex;justify-content:flex-end;gap:8px;margin-top:4px; }
 .agents-page { min-height: calc(100vh - 120px); }
 .role-tabs { display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;padding-bottom:4px; }
@@ -191,6 +196,22 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .team-role-title::after { content:'';height:1px;background:#edf0f5; }
 .team-workflows { display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px; }
 .team-workflows > span:first-child { color:#69738a;font-size:11px;margin-right:2px; }
+.team-assets { display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px; }
+.team-assets > span:first-child { color:#69738a;font-size:11px;margin-right:2px; }
+.team-asset-chip em { font-style:normal;color:#98a1b2;margin-right:4px; }
+.team-asset-chip a { color:#3f4a63;text-decoration:none;border-bottom:1px dotted #b5bccb; }
+.team-asset-chip a:hover { color:var(--primary); }
+.team-card-empty { color:#98a1b2;font-size:11px; }
+.team-asset-add { border:1px solid #dde2ec;background:white;color:#69738a;border-radius:8px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap; }
+.team-asset-add:hover { color:var(--primary);border-color:var(--primary); }
+.team-asset-list { display:grid;gap:8px;max-height:330px;overflow-y:auto;padding:2px; }
+.team-asset-empty { margin:0;color:#98a1b2;font-size:12px; }
+.team-asset-row { display:grid;grid-template-columns:minmax(0,1fr) 28px;gap:8px;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:white; }
+.team-asset-main { display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1.4fr);gap:8px; }
+.team-asset-remove { grid-column:2;grid-row:1 / span 2;align-self:end;width:28px;height:28px;border:1px solid var(--line);border-radius:6px;background:white;color:#69738a;cursor:pointer; }
+.team-asset-remove:hover { color:#b35a60;background:#fff1f1; }
+.team-asset-note { grid-column:1; }
+.team-asset-hint { margin-top:10px; }
 .team-workflow-section { border:1px solid var(--line);border-radius:10px;padding:12px;background:#fbfcfe; }
 .team-workflow-section label { display:grid;gap:7px;color:#69738a;font-size:12px; }
 .team-workflow-section select { width:100%;border:1px solid #dde2ec;border-radius:8px;padding:10px 11px;font:inherit;color:var(--text);background:white; }
@@ -203,7 +224,7 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .requirement-grid { display:grid;grid-template-columns:repeat(3,minmax(280px,1fr));gap:14px; }
 .requirement-column { min-height:220px; }
 /* 地址带 #页面id 打开时，浏览器会把这一块滚到最上面而遮住顶栏；留出一屏的上边距，等于从页面顶部开始显示 */
-#agents-page,#workflows-page,#requirements-page { scroll-margin-top:100vh; }
+#agents-page,#workflows-page,#requirements-page,#resources-page { scroll-margin-top:100vh; }
 .agile-board { display:flex;gap:12px;overflow-x:auto;padding-bottom:16px;align-items:flex-start; }
 .agile-column { flex:0 0 250px;width:250px;background:#eef1f6;border:1px solid #e3e7ef;border-radius:10px;padding:8px;min-height:520px; }
 .agile-column-header { height:46px;display:flex;justify-content:space-between;align-items:flex-start;padding:8px 7px 10px; }
@@ -262,8 +283,152 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0; font-size: 16px; }
 .requirement-result details { color:#69738a;font-size:12px; }
 .requirement-result summary { cursor:pointer; }
 .requirement-result pre { white-space:pre-wrap;word-break:break-word;max-height:260px;overflow-y:auto;font-size:11px;line-height:1.55;background:white;border:1px solid var(--line);border-radius:8px;padding:10px 11px;margin:8px 0 0; }
+/* 需求的流转：卡片上的“待处理”“待指派”，顶栏的“流转设置”，需求弹窗里的推进按钮和流转记录，规则表 */
+.agile-status.pending { background:#f1f3f8;color:#69738a; }
+.topbar-actions { display:flex;align-items:center;gap:8px; }
+#requirementAssigneeHint[hidden] { display:none!important; }
+.requirement-flow-actions { display:flex;align-items:center;gap:10px;flex-wrap:wrap; }
+.requirement-flow-actions[hidden] { display:none!important; }
+.requirement-flow-actions .form-hint { margin:0; }
+.requirement-timeline { display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px;background:#f8f9fc; }
+.requirement-timeline[hidden] { display:none!important; }
+.requirement-timeline h3 { margin:0;font-size:12px;color:#69738a; }
+.requirement-timeline ul { list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:320px;overflow-y:auto; }
+.requirement-timeline li { border-left:2px solid #dde2ec;padding:2px 0 2px 10px;font-size:12px; }
+.requirement-timeline li.run { border-left-color:#6554c0; }
+.requirement-timeline li.enter { border-left-color:#b8dcc7; }
+.requirement-timeline li.done { border-left-color:#3a9662; }
+.requirement-timeline li.empty { border-left:0;padding-left:0;color:#98a1b2; }
+.requirement-timeline li strong { display:block;font-size:12px;font-weight:600;color:var(--text); }
+.requirement-timeline li > div > span { color:#98a1b2;font-size:10px; }
+.requirement-timeline details { margin-top:4px;color:#69738a; }
+.requirement-timeline summary { cursor:pointer;font-size:11px; }
+.requirement-timeline pre { white-space:pre-wrap;word-break:break-word;max-height:220px;overflow-y:auto;font-size:11px;line-height:1.55;background:white;border:1px solid var(--line);border-radius:8px;padding:10px 11px;margin:6px 0 0; }
+/* 规则表里内容多：只有表格滚动，标题和底部的按钮始终可见 */
+.flow-rules-card { width:min(920px,94vw);max-height:calc(100vh - 40px);display:flex;flex-direction:column; }
+.flow-rules-form { display:flex;flex-direction:column;gap:12px;padding:20px;min-height:0; }
+.flow-rules-grid { display:grid;grid-template-columns:92px minmax(0,1.25fr) minmax(104px,.7fr) minmax(0,1.6fr);border:1px solid var(--line);border-radius:10px;overflow-x:hidden;overflow-y:auto;flex:1 1 auto;min-height:0;background:white; }
+.flow-rules-grid > div { display:flex;align-items:center;min-width:0;padding:7px 9px;border-bottom:1px solid var(--line);border-right:1px solid var(--line); }
+.flow-rules-grid > div:nth-child(4n) { border-right:0; }
+.flow-rules-grid > div:nth-last-child(-n+4) { border-bottom:0; }
+.flow-rules-head { position:sticky;top:0;z-index:1;background:#f6f8fc;color:#69738a;font-size:11px;font-weight:700; }
+.flow-rule-stage { font-size:12px;font-weight:600;color:var(--text); }
+.flow-rules-grid select,.flow-rules-grid textarea { width:100%;min-width:0;border:1px solid #dde2ec;border-radius:6px;padding:6px 8px;font:inherit;font-size:12px;color:var(--text);background:white; }
+.flow-rules-grid textarea { display:block;resize:vertical;min-height:52px;line-height:1.5; }
+.flow-rules-grid select:disabled,.flow-rules-grid textarea:disabled { background:#f4f6fa;color:#9aa3b5; }
 #tokenModal { z-index:40; }
 .token-modal-card { width:min(380px,100%); }
 #tokenForm { display:grid;gap:14px;padding:20px; }
 #tokenForm label { display:grid;gap:7px;color:#69738a;font-size:12px; }
 #tokenForm input { width:100%;border:1px solid #dde2ec;border-radius:8px;padding:10px 11px;font:inherit;color:var(--text);background:white; }
+/* 公共资源页：筛选条、资源卡片、发现列表 */
+.resource-toolbar { display:flex;align-items:center;gap:8px;margin-bottom:16px; }
+.resource-toolbar label { color:#69738a;font-size:12px;white-space:nowrap; }
+.resource-toolbar select { max-width:200px;border:1px solid #dde2ec;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px;color:var(--text);background:white; }
+.resource-toolbar input { width:260px;border:1px solid #dde2ec;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px;color:var(--text);background:white; }
+.resource-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:18px; }
+.resource-card { display:flex;flex-direction:column;gap:10px;min-height:168px;background:white;border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer;transition:.15s; }
+.resource-card:hover { border-color:#b9b2df;transform:translateY(-1px);box-shadow:0 8px 24px rgba(23,32,51,.06); }
+.resource-card-head { display:flex;align-items:center;gap:10px; }
+.resource-card-title { flex:1;min-width:0; }
+.resource-card-title strong { display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.resource-card-title span { display:block;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.type-badge { flex:none;border-radius:6px;padding:4px 7px;font-size:10px; }
+.type-badge.skill { background:#eeeafd;color:#6554c0; } .type-badge.mcp { background:#e8f2fd;color:#4388c9; }
+.resource-description { margin:0;min-height:38px;color:#69738a;font-size:12px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
+.resource-holders { display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:20px; }
+.resource-holder { max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#f1f3f8;color:#69738a;border-radius:20px;padding:4px 8px;font-size:10px; }
+.resource-holder.offline { opacity:.6; }
+.resource-muted { color:#98a1b2;font-size:10px; }
+/* 卡片底部一行：左边是文件状态或启动命令，右边是“删除” */
+.resource-card-foot { display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #f1f3f7;padding-top:9px;margin-top:auto; }
+.file-state { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#69738a;font-size:10px; }
+.file-state.ready { color:#3a9662; } .file-state.pending { color:#c17c31; } .file-state.failed { color:#a94b4b; }
+.resource-discover { min-height:0;margin-bottom:18px; }
+.resource-discover .panel-header { height:auto;min-height:60px; }
+.resource-discover-title h2 { font-size:14px; }
+.resource-discover-title span { display:block;color:var(--muted);font-size:10px;margin-top:3px; }
+#capabilityList { max-height:420px;overflow-y:auto; }
+.capability-row { display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f1f3f7; }
+.capability-row:last-child { border-bottom:0; }
+.capability-row .item-main { flex:2; }
+.capability-row .item-main span { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.capability-row .resource-holders { flex:1;justify-content:flex-end; }
+.resource-form { display:grid;gap:14px;padding:20px; }
+.resource-form label { display:grid;gap:7px;color:#69738a;font-size:12px; }
+.resource-form input,.resource-form textarea,.resource-form select { width:100%;border:1px solid #dde2ec;border-radius:8px;padding:10px 11px;font:inherit;color:var(--text);background:white; }
+.resource-source-row { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end; }
+.resource-source-row .checkbox-label { padding-bottom:10px;white-space:nowrap; }
+#resourceUploadLabel[hidden] { display:none!important; }
+.resource-description-full { margin:0 0 10px;color:#69738a;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word; }
+#resourceSkillFields,#resourceMcpFields { display:grid;gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fbfcfe; }
+#resourceSkillFields[hidden],#resourceMcpFields[hidden],#resourceUrlLabel[hidden],#resourceHeadersLabel[hidden],#resourceCommandLabel[hidden],#resourceArgsLabel[hidden] { display:none!important; }
+.form-hint { margin:0;color:#98a1b2;font-size:10px;line-height:1.5; }
+#resourceModal .modal-card { max-height:calc(100vh - 40px);overflow-y:auto; }
+/* 资源详情要显示配置片段，抽屉加宽一些 */
+.detail-drawer.wide { width:min(640px,94vw); }
+.code-block { margin:10px 0 0;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;line-height:1.55;background:#172033;color:#e6e9f2;border-radius:8px;padding:10px 11px;font-family:Consolas,"Courier New",monospace; }
+.code-block.light { background:#f7f8fb;color:var(--text);border:1px solid var(--line);max-height:360px; }
+.install-target { display:grid;gap:7px;margin:0 0 10px;color:#69738a;font-size:12px; }
+.install-target select { width:100%;border:1px solid #dde2ec;border-radius:8px;padding:8px 10px;font:inherit;color:var(--text);background:white; }
+.detail-section > .form-hint { margin-top:8px; }
+.resource-file-list { margin:8px 0 0;max-height:220px;overflow:auto;font-size:11px;color:#69738a;line-height:1.6; }
+.detail-section details { color:#69738a;font-size:12px; }
+.detail-section summary { cursor:pointer; }
+.capability-tag { display:inline-flex;align-items:center;gap:4px; }
+.list-item[data-resource-open] { cursor:pointer; }
+.list-item[data-resource-open]:hover .item-main strong { color:var(--primary); }
+
+/* 数据统计页：需求流转的时效 */
+.stats-toolbar { display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px; }
+.stats-toolbar .role-tabs { margin-bottom:0; }
+.stats-toolbar .requirement-team-filter { margin-bottom:0;margin-left:auto; }
+.stats-note { display:block;margin-top:4px;color:var(--muted);font-size:11px;font-weight:400;line-height:1.4; }
+.stats-insight { background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 18px;margin-bottom:18px;font-size:13px;line-height:1.8;color:#3c465c; }
+/* 左边一栏是智能体时效和统计口径，右边是交付趋势；高度不同时各自保持自己的高度（间距由里面每块自己的下边距给出） */
+.stats-columns { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start; }
+.stats-panel { background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:18px;overflow:hidden; }
+.stats-panel-header { min-height:52px;padding:12px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px; }
+.stats-panel-header h2 { margin:0;font-size:15px; }
+.stats-panel-body { padding:8px 18px 16px;overflow-x:auto; }
+.stats-rules { margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.7; }
+.stats-rules li + li { margin-top:4px; }
+.stats-legend { display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;white-space:nowrap; }
+.stats-legend i { display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:8px; }
+.stats-legend i:first-child { margin-left:0; }
+.stats-table { width:100%;border-collapse:collapse;font-size:12px; }
+.stats-table th { padding:9px 10px;text-align:left;color:var(--muted);font-weight:600;white-space:nowrap;border-bottom:1px solid var(--line); }
+.stats-table td { padding:10px;border-bottom:1px solid #f0f2f7;white-space:nowrap;vertical-align:middle; }
+.stats-table tbody tr:last-child td { border-bottom:0; }
+.stats-table tbody tr:hover td { background:#fafbfe; }
+.stats-bar-cell { display:flex;align-items:center;gap:8px; }
+.stats-bar { flex:0 0 96px;height:8px;border-radius:4px;background:#f1f3f8;overflow:hidden; }
+.stats-bar i { display:block;height:100%;border-radius:4px; }
+.stats-bar-cell span { min-width:72px; }
+.stats-ongoing { margin-left:8px;padding:2px 7px;border-radius:10px;background:#fff1df;color:#c17c31;font-size:10px; }
+/* 柱状图：每天一组柱子，天数多时横向滚动；两张图放得下并排才并排 */
+.stats-charts { display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px; }
+.stats-chart-title { margin:10px 0 8px;color:var(--muted);font-size:11px; }
+.stats-chart-scroll { overflow-x:auto; }
+.stats-chart { display:flex;align-items:flex-end;gap:3px;min-width:min-content;padding:2px 0; }
+.stats-chart-col { flex:0 0 30px;display:flex;flex-direction:column;align-items:center; }
+.stats-chart-value { height:14px;margin-bottom:2px;line-height:14px;font-size:10px;color:#69738a;white-space:nowrap; }
+.stats-chart-bars { display:flex;align-items:flex-end;justify-content:center;gap:3px;height:84px;width:100%; }
+.stats-chart-bars i { display:block;width:9px;border-radius:3px 3px 0 0; }
+.stats-chart-label { margin-top:6px;font-size:10px;color:var(--muted);white-space:nowrap; }
+/* 配色：智能体执行紫色、等人处理橙色、进行中灰色；登记紫色、走完绿色、平均周期蓝色 */
+.stats-bar.execute i,.stats-legend i.execute,.stats-stack i.execute,.stats-chart-bars i.created,.stats-legend i.created { background:var(--primary); }
+.stats-bar.wait i,.stats-legend i.wait,.stats-stack i.wait { background:#f0a24a; }
+.stats-legend i.ongoing,.stats-stack i.ongoing { background:#c7cdd9; }
+.stats-chart-bars i.done,.stats-legend i.done { background:#3a9662; }
+.stats-chart-bars i.cycle,.stats-legend i.cycle { background:#4388c9; }
+/* 每条需求的周期：一条按比例分段的横条 */
+.stats-req { display:grid;grid-template-columns:minmax(260px,1.5fr) 96px minmax(160px,1.5fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #f0f2f7;font-size:12px; }
+.stats-req:last-child { border-bottom:0; }
+.stats-req-title { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600; }
+.stats-req-meta { margin-top:3px;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.stats-req-cycle { color:#3c465c;white-space:nowrap; }
+.stats-req-cycle span { display:block;margin-bottom:1px;color:var(--muted);font-size:11px; }
+.stats-stack { display:flex;height:14px;border-radius:4px;background:#f1f3f8;overflow:hidden; }
+.stats-stack i { display:block;height:100%; }
+@media (max-width: 1100px) { .stats-columns { grid-template-columns:minmax(0,1fr); } .stats-req { grid-template-columns:minmax(0,1fr) auto; } .stats-req .stats-stack { grid-column:1/-1; } }

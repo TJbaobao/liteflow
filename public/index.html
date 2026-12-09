@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LiteFlow 智能体组织</title>
-  <link rel="stylesheet" href="/styles.css?v=20261208-22">
+  <link rel="stylesheet" href="/styles.css?v=20261209-20">
 </head>
 <body>
   <aside class="sidebar">
@@ -14,6 +14,8 @@
       <a class="nav-item" href="#requirements-page" data-nav="requirements"><span>◇</span> 需求迭代</a>
       <a class="nav-item" href="#agents-page" data-nav="agents"><span>◎</span> 智能团队</a>
       <a class="nav-item" href="#workflows-page" data-nav="workflows"><span>⌘</span> 工作流程</a>
+      <a class="nav-item" href="#resources-page" data-nav="resources"><span>✦</span> 公共资源</a>
+      <a class="nav-item" href="#stats-page" data-nav="stats"><span>▦</span> 数据统计</a>
     </nav>
     <div class="sidebar-status"><span class="status-dot"></span><span id="serviceStatus">系统连接中</span></div>
   </aside>
@@ -24,9 +26,13 @@
         <p class="eyebrow">ORGANIZATION CONSOLE</p>
         <h1 id="pageTitle">智能体组织中心</h1>
       </div>
-      <button id="addRequirementButton" class="primary-button" hidden>＋ 新增需求</button>
+      <div class="topbar-actions">
+        <button id="flowRulesButton" class="secondary-button" hidden>流转设置</button>
+        <button id="addRequirementButton" class="primary-button" hidden>＋ 新增需求</button>
+      </div>
       <button id="addAgentPageButton" class="primary-button" hidden>＋ 新增智能体</button>
       <button id="addWorkflowButton" class="primary-button" hidden>＋ 新建工作流</button>
+      <button id="addResourceButton" class="primary-button" hidden>＋ 新增资源</button>
     </header>
 
     <section id="overview">
@@ -34,14 +40,14 @@
         <article class="mini-stat-card"><div class="stat-icon violet">◎</div><div><span>智能体</span><strong id="agentsCount">—</strong></div></article>
         <article class="mini-stat-card"><div class="stat-icon blue">◆</div><div><span>角色</span><strong id="rolesCount">—</strong></div></article>
         <article class="mini-stat-card"><div class="stat-icon orange">✓</div><div><span>任务</span><strong id="tasksCount">—</strong></div></article>
-        <article class="mini-stat-card"><div class="stat-icon green">◇</div><div><span>共享资源</span><strong id="resourcesCount">—</strong></div></article>
+        <article class="mini-stat-card"><div class="stat-icon green">◇</div><div><span>公共资源</span><strong id="resourcesCount">—</strong></div></article>
         <article class="mini-stat-card"><div class="stat-icon pink">⌘</div><div><span>工作流</span><strong id="workflowsCount">—</strong></div></article>
       </div>
 
       <div class="content-grid">
         <section class="panel" id="agents"><div class="panel-header"><div><p class="eyebrow">AGENTS</p><h2>智能体</h2></div><div class="panel-actions"><span id="agentCountLabel" class="count-badge">0</span></div></div><div id="agentsList" class="list-content"><div class="loading">加载中…</div></div></section>
         <section class="panel" id="tasks"><div class="panel-header"><div><p class="eyebrow">TASKS</p><h2>任务队列</h2></div><span id="taskCountLabel" class="count-badge">0</span></div><div id="tasksList" class="list-content"><div class="loading">加载中…</div></div></section>
-        <section class="panel" id="resources"><div class="panel-header"><div><p class="eyebrow">RESOURCES</p><h2>共享资源</h2></div><span id="resourceCountLabel" class="count-badge">0</span></div><div id="resourcesList" class="list-content"><div class="loading">加载中…</div></div></section>
+        <section class="panel" id="resources"><div class="panel-header"><div><p class="eyebrow">RESOURCES</p><h2>公共资源</h2></div><span id="resourceCountLabel" class="count-badge">0</span></div><div id="resourcesList" class="list-content"><div class="loading">加载中…</div></div></section>
         <section class="panel" id="workflows"><div class="panel-header"><div><p class="eyebrow">WORKFLOWS</p><h2>工作流</h2></div><span id="workflowCountLabel" class="count-badge">0</span></div><div id="workflowsList" class="list-content"><div class="loading">加载中…</div></div></section>
       </div>
     </section>
@@ -63,6 +69,32 @@
       <div id="requirementsWorkspace" class="agile-board"></div>
     </section>
 
+    <section id="resources-page" class="agents-page" hidden>
+      <div class="resource-toolbar">
+        <label for="resourceTypeFilter">类型</label>
+        <select id="resourceTypeFilter"><option value="all">全部类型</option><option value="skill">Skill</option><option value="mcp">MCP 服务</option></select>
+        <input id="resourceSearch" type="search" placeholder="搜索名称或说明" autocomplete="off">
+      </div>
+      <div id="resourcesWorkspace" class="resource-grid"></div>
+      <section class="panel resource-discover">
+        <div class="panel-header"><div class="resource-discover-title"><h2>从智能体能力发现</h2><span>各机器上报、还没有上架的 Skill 和 MCP 服务</span></div><span id="capabilityCountLabel" class="count-badge">0</span></div>
+        <div id="capabilityList" class="list-content"><div class="loading">加载中…</div></div>
+      </section>
+    </section>
+
+    <section id="stats-page" class="agents-page" hidden>
+      <div class="stats-toolbar">
+        <div id="statsRangeTabs" class="role-tabs">
+          <button class="role-tab active" type="button" data-stats-range="0">全部时间</button>
+          <button class="role-tab" type="button" data-stats-range="7">最近 7 天登记的</button>
+          <button class="role-tab" type="button" data-stats-range="30">最近 30 天登记的</button>
+        </div>
+        <div class="requirement-team-filter"><label for="statsTeamSelect">团队</label><select id="statsTeamSelect"><option value="">全部团队</option></select></div>
+        <button id="statsRefreshButton" class="secondary-button" type="button">刷新</button>
+      </div>
+      <div id="statsContent"><div class="loading">统计中…</div></div>
+    </section>
+
     <div id="agentModal" class="modal" aria-hidden="true">
       <div class="modal-card">
         <div class="modal-header"><div><p class="eyebrow">AGENT CONFIGURATION</p><h2 id="agentModalTitle">新增智能体</h2></div><button id="closeAgentModal" class="icon-button" type="button">×</button></div>
@@ -71,7 +103,7 @@
           <label>名称<input id="agentName" required maxlength="80" placeholder="请输入智能体名称"></label>
           <label>描述<textarea id="agentDescription" rows="3" placeholder="智能体职责描述"></textarea></label>
           <div class="form-grid">
-            <label>角色<select id="agentRole"><option value="">未分配角色</option></select></label>
+            <div class="agent-roles-field"><span>角色（可以选多个）</span><div id="agentRoles" class="checkbox-group"></div></div>
             <label>运行状态<select id="agentStatus"><option value="offline">offline</option><option value="online">online</option><option value="busy">busy</option><option value="disabled">disabled</option></select></label>
           </div>
           <label>健康探测地址<input id="agentHealthUrl" type="url" placeholder="https://example.com/health"></label>
@@ -91,7 +123,7 @@
     </div>
 
     <div id="agentDetailDrawer" class="detail-drawer" aria-hidden="true">
-      <div class="drawer-header"><div><p class="eyebrow">AGENT DETAILS</p><h2 id="drawerTitle">智能体详情</h2></div><button id="closeDrawer" class="icon-button" type="button">×</button></div>
+      <div class="drawer-header"><div><p class="eyebrow" id="drawerEyebrow">AGENT DETAILS</p><h2 id="drawerTitle">智能体详情</h2></div><button id="closeDrawer" class="icon-button" type="button">×</button></div>
       <div id="drawerContent" class="drawer-content"></div>
     </div>
 
@@ -119,6 +151,12 @@
             <label>团队状态<select id="teamStatus"><option value="active">active</option><option value="paused">paused</option><option value="archived">archived</option></select></label>
           </div>
           <label>团队描述<textarea id="teamDescription" rows="3" placeholder="描述团队职责、目标或使用场景"></textarea></label>
+          <div class="team-member-section">
+            <div class="team-member-header"><div><strong>团队资产</strong><span>知识库、代码仓库等团队共用的地址，智能体执行这个团队的需求任务时会看到</span></div><button type="button" id="addTeamAssetButton" class="team-asset-add">＋ 添加资产</button></div>
+            <div id="teamAssetList" class="team-asset-list"></div>
+            <p class="form-hint team-asset-hint">不要在这里填写密码或令牌，需要权限的写在说明里，例如找谁开通。</p>
+            <datalist id="teamAssetTypes"><option value="知识库"></option><option value="代码仓库"></option><option value="接口文档"></option><option value="测试环境"></option><option value="数据集"></option><option value="制度流程"></option></datalist>
+          </div>
           <div class="team-member-section">
             <div class="team-member-header"><div><strong>团队成员</strong><span>按角色选择智能体</span></div><span id="teamSelectedCount">已选择 0 人</span></div>
             <div id="teamRoleFilter" class="team-role-filter"></div>
@@ -154,9 +192,60 @@
             <label>所属团队<select id="requirementTeam"><option value="">未分配团队</option></select></label>
             <label class="form-span-2">负责人<select id="requirementAssignee"><option value="">未分配</option></select></label>
           </div>
+          <p id="requirementAssigneeHint" class="form-hint" hidden></p>
           <section id="requirementResult" class="requirement-result" hidden></section>
+          <div id="requirementFlowActions" class="requirement-flow-actions" hidden></div>
+          <section id="requirementTimeline" class="requirement-timeline" hidden></section>
           <div id="requirementFormError" class="error-banner" hidden></div>
           <div class="modal-actions"><button type="button" id="cancelRequirementButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存需求</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div id="flowRulesModal" class="modal" aria-hidden="true">
+      <div class="modal-card flow-rules-card">
+        <div class="modal-header"><div><p class="eyebrow">REQUIREMENT FLOW</p><h2>需求流转规则</h2></div><button id="closeFlowRulesModal" class="icon-button" type="button">×</button></div>
+        <form id="flowRulesForm" class="flow-rules-form">
+          <p class="form-hint">智能体执行成功后按这里的规则进入下一阶段，负责人从需求的所属团队里按角色找；需要人确认的阶段会停在卡片上等你点“通过”；执行没做完或出错时也会停下来，等人在页面上处理。最后一个阶段选“不停留”是进来就走完，选“智能体执行”是执行成功后走完。规则对全部团队生效，改完后下一次流转就开始用。</p>
+          <div id="flowRulesGrid" class="flow-rules-grid"></div>
+          <div id="flowRulesError" class="error-banner" hidden></div>
+          <div class="modal-actions"><button type="button" id="resetFlowRulesButton" class="secondary-button">恢复默认</button><button type="button" id="cancelFlowRulesButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存规则</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div id="resourceModal" class="modal" aria-hidden="true">
+      <div class="modal-card">
+        <div class="modal-header"><div><p class="eyebrow">RESOURCE</p><h2 id="resourceModalTitle">新增资源</h2></div><button id="closeResourceModal" class="icon-button" type="button">×</button></div>
+        <form id="resourceForm" class="resource-form">
+          <input type="hidden" id="resourceId">
+          <div class="form-grid">
+            <label>类型<select id="resourceType"><option value="skill">Skill</option><option value="mcp">MCP 服务</option></select></label>
+            <label>名称<input id="resourceName" required maxlength="100" placeholder="例如：edi-lookup"></label>
+          </div>
+          <label>说明<textarea id="resourceDescription" rows="3" placeholder="这个技能或服务用来做什么"></textarea></label>
+          <div id="resourceSkillFields">
+            <label>仓库地址（选填）<input id="resourceRepoUrl" maxlength="500" placeholder="https://..."></label>
+            <div class="resource-source-row">
+              <label>来源智能体<select id="resourceSource"><option value="">不关联</option></select></label>
+              <label class="checkbox-label" id="resourceUploadLabel"><input type="checkbox" id="resourceUploadFiles"> 同时上传 Skill 文件</label>
+            </div>
+            <p class="form-hint" id="resourceUploadHint"></p>
+          </div>
+          <div id="resourceMcpFields">
+            <div class="form-grid">
+              <label>启动方式<select id="resourceTransport"><option value="stdio">本地命令</option><option value="http">远程地址（HTTP）</option><option value="sse">远程地址（SSE）</option></select></label>
+              <label id="resourceCommandLabel">启动命令<input id="resourceCommand" maxlength="200" placeholder="npx"></label>
+            </div>
+            <label id="resourceArgsLabel">参数（每行一个）<textarea id="resourceArgs" rows="3" placeholder="-y"></textarea></label>
+            <label id="resourceUrlLabel" hidden>地址<input id="resourceUrl" maxlength="1000" placeholder="https://..."></label>
+            <label id="resourceHeadersLabel" hidden>请求头名称（每行一个，只填名称）<textarea id="resourceHeaders" rows="2" placeholder="Authorization"></textarea></label>
+            <label>环境变量名（每行一个，只填名称）<textarea id="resourceEnv" rows="2" placeholder="API_KEY"></textarea></label>
+            <p class="form-hint">密钥的值不要写在这里：上架的内容会保存到主服务，安装时在本机填写。</p>
+          </div>
+          <label>安装说明（选填）<textarea id="resourceInstall" rows="2" placeholder="例如：需要先在本机设置哪些环境变量"></textarea></label>
+          <div id="resourceFormError" class="error-banner" hidden></div>
+          <div class="modal-actions"><button type="button" id="cancelResourceButton" class="secondary-button">取消</button><button type="submit" class="primary-button">保存资源</button></div>
         </form>
       </div>
     </div>
@@ -173,6 +262,10 @@
     </div>
   </main>
 
-  <script src="/app.js?v=20261208-22"></script>
+  <!-- 公共资源页、需求流转和数据统计页的脚本先加载：app.js 打开页面时可能马上要渲染这几页，并且会调用它们的 setup 函数 -->
+  <script src="/resources.js?v=20261209-20"></script>
+  <script src="/flow.js?v=20261209-20"></script>
+  <script src="/stats.js?v=20261209-20"></script>
+  <script src="/app.js?v=20261209-20"></script>
 </body>
 </html>
