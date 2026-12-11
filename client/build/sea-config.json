@@ -1,0 +1,10 @@
+{
+  "main": "out/client.cjs",
+  "output": "out/client.blob",
+  "disableExperimentalSEAWarning": true,
+  "useSnapshot": false,
+  "useCodeCache": false,
+  "assets": {
+    "index.html": "../public/index.html"
+  }
+}

@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234d63e6'/%3E%3Ctext x='16' y='23' font-size='19' font-weight='700' text-anchor='middle' fill='white' font-family='Segoe UI'%3EL%3C/text%3E%3C/svg%3E">
+<title>LiteFlow 客户端</title>
+<style>
+:root {
+  --bg: #eef0f4; --side: #f5f6f7; --card: #ffffff; --raised: #eceef1; --line: #e2e4e9;
+  --text: #1f2329; --muted: #646a73; --dim: #8f959e;
+  --accent: #3370ff; --ok: #2ea44f; --bad: #d83931; --warn: #ad6800; --info: #3370ff;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #c9cdd4 transparent; }
+html, body { height: 100%; }
+body { margin: 0; font: 13px/1.55 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--info); }
+button { font: inherit; color: inherit; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 1px solid var(--info); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* 两栏：左边入口和任务列表，右边所选的内容 */
+.app { display: flex; height: 100vh; }
+
+/* 侧边栏 */
+.side { flex: none; width: 268px; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.logo { flex: none; width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #6b8cf7, #4d63e6); color: #fff; font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+.brand strong { font-size: 14px; }
+.conn { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 6px 10px; border-radius: 8px; background: var(--card); color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
+#sideTop { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.nav { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 4px 8px 8px; }
+.nav-main { flex: 5; min-height: 0; overflow-y: auto; }
+/* 三块按 5:3:2 分侧栏高度，从上往下排；块内各自滚动，块与块之间分隔线隔开 */
+.nav-mid { flex: 3; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); background: var(--side); }
+.nav-foot { flex: 2; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); background: var(--side); }
+.nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.nav-item:hover { background: var(--card); }
+.nav-item.on { background: var(--raised); }
+.nav-item svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.num { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--raised); color: var(--muted); font-size: 11px; line-height: 18px; text-align: center; }
+.side-title { padding: 12px 10px 4px; color: var(--dim); font-size: 11.5px; }
+.group-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+.group-head:hover { background: var(--card); color: var(--text); }
+.group-head .num { background: none; padding: 0; }
+.sw { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.sw.running { background: #6ea8fe; } .sw.assigned { background: #4f8fe0; } .sw.attention { background: var(--bad); } .sw.waiting { background: #8a8a95; }
+.sw.team { background: var(--accent); }
+.group-head .chev { flex: none; width: 10px; color: var(--dim); font-size: 11px; transition: transform .12s; }
+.group-head .chev.open { transform: rotate(90deg); }
+.item strong { display: flex; align-items: baseline; gap: 6px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item strong .sw { flex: none; width: 7px; height: 7px; margin-top: 4px; }
+.item { display: block; width: 100%; padding: 6px 10px 6px 14px; border: 0; border-left: 2px solid transparent; border-radius: 0 8px 8px 0; background: none; text-align: left; cursor: pointer; }
+.item:hover { background: var(--card); }
+.item.on { background: var(--raised); border-left-color: var(--accent); }
+.item strong { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item small { display: block; color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item.more { color: var(--muted); font-size: 12px; }
+.side-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); min-width: 0; }
+.avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); color: var(--text); display: grid; place-items: center; font-size: 13px; }
+.who { min-width: 0; }
+.who strong { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who small { display: block; color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 主区：顶栏、内容、底栏 */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 18px; border-bottom: 1px solid var(--line); background: var(--card); }
+.bar-title { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.bar-title strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chips { flex: 1; min-width: 0; display: flex; gap: 8px; justify-content: flex-end; overflow: hidden; }
+.chip { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 10px; border: 0; border-radius: 999px; background: var(--card); color: var(--muted); font-size: 12px; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.chip:last-child { min-width: 0; }
+button.chip { cursor: pointer; }
+button.chip:hover { background: var(--raised); color: var(--text); }
+.content { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 22px; }
+.foot { flex: none; padding: 6px 18px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--card); }
+
+/* 内容里的零件 */
+.banner { border: 1px solid; border-radius: 8px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 12px; white-space: pre-wrap; word-break: break-word; }
+.banner.error { background: #fdecec; color: #c0392b; border-color: #f5c2c2; }
+.banner.warn { background: #fdf6e7; color: #9a6b00; border-color: #f0ddb0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-height: 100px; box-shadow: 0 1px 4px rgba(31, 35, 41, .06); }
+.stat > span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+/* 四张卡片的浅色底和标题色 */
+.stat-server { background: #e8f1ff; border-color: #d3e3ff; }
+.stat-server > span { color: #2f6fe0; }
+.stat-exec { background: #f0f1ff; border-color: #e0e3ff; }
+.stat-exec > span { color: #4c55c8; }
+.stat-current { background: #fff7e6; border-color: #ffedc2; }
+.stat-current > span { color: #ad6800; }
+.stat-load { background: #ecf8f0; border-color: #d7eedd; }
+.stat-load > span { color: #2e9e63; }
+.stat strong { display: block; font-size: 17px; font-weight: 600; }
+.stat small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 4px; word-break: break-word; }
+/* 窄的时候在两项之间换行，不把“等人推进 2”这样的单项拆开 */
+.piece { white-space: nowrap; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: var(--dim); }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(31, 35, 41, .06); }
+.panel-header { min-height: 44px; padding: 9px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+h2 { margin: 0; font-size: 13.5px; }
+h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.link-button { padding: 0; border: 0; background: none; color: var(--info); font-size: 12px; cursor: pointer; }
+.link-button:hover { text-decoration: underline; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.filter { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+.filter:hover { border-color: var(--dim); color: var(--text); }
+.filter.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.task { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.task:last-child { border-bottom: 0; }
+.task-row { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.caret { flex: none; width: 10px; color: var(--dim); font-size: 11px; line-height: 20px; transition: transform .12s; }
+.task.open .caret { transform: rotate(90deg); }
+.pill { flex: none; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; line-height: 18px; margin-top: 1px; background: var(--raised); color: var(--muted); white-space: nowrap; }
+.team-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px 6px; color: var(--muted); font-size: 12px; font-weight: 600; background: var(--side); border-bottom: 1px solid var(--line); }
+.team-head .num { margin-left: auto; }
+/* 智能体回复的 Markdown 排版 */
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 10px 0 4px; font-size: 13.5px; font-weight: 600; }
+.md p { margin: 0 0 8px; }
+.md p:last-child { margin-bottom: 0; }
+.md ul, .md ol { margin: 0 0 8px; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md code { background: var(--raised); border-radius: 4px; padding: 1px 5px; font: 12px/1.5 Consolas, "Microsoft YaHei", monospace; }
+.md pre { background: var(--side); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow: auto; margin: 0 0 10px; }
+.md pre code { background: none; padding: 0; white-space: pre; }
+.md blockquote { margin: 0 0 8px; padding: 2px 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.md table { border-collapse: collapse; margin: 0 0 10px; font-size: 12px; display: block; overflow: auto; }
+.md th, .md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+.md th { background: var(--raised); }
+.md a { color: var(--info); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+/* 上报开关：滑块式的开关，绿色是上报中 */
+.toggle { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 2px 0 2px 2px; cursor: pointer; font: inherit; }
+.toggle-label { color: var(--muted); font-size: 11.5px; }
+.toggle-track { position: relative; flex: none; width: 34px; height: 18px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); transition: background .15s, border-color .15s; }
+.toggle-knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #8f959e; transition: left .15s, background .15s; }
+.toggle.on .toggle-track { background: #d9f0e3; border-color: #a9dcbe; }
+.toggle.on .toggle-knob { left: 18px; background: var(--ok); }
+.toggle:disabled { cursor: default; opacity: .45; }
+.pill.pending, .pill.assigned { background: #eaf2fe; color: #2f6fe0; }
+.pill.running { background: #dbeafe; color: #2f6fe0; }
+.pill.failed { background: #fdecec; color: #c8382f; }
+.pill.completed { background: #e8f6ee; color: #2e9e63; }
+.task-main, .row-main { flex: 1; min-width: 0; }
+.task-main strong, .row-main strong { display: block; font-size: 13.5px; font-weight: 500; word-break: break-word; }
+.meta { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-word; }
+.problem { color: #c0392b; font-size: 12px; margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+.duration { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; margin-top: 3px; }
+.task .detail { display: none; }
+.task.open .detail { display: block; }
+.detail-box { margin-top: 10px; background: var(--side); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 12.5px; cursor: auto; }
+.pre { white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; margin: 0 0 12px; }
+.pre.output { font: 12px/1.55 Consolas, "Microsoft YaHei", monospace; color: var(--muted); }
+.link { margin: 0 0 12px; word-break: break-all; }
+.events { margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.events li { padding: 6px 0; border-top: 1px dashed var(--line); }
+.events li:first-child { border-top: 0; }
+.events .meta { display: inline; margin: 0 8px 0 0; }
+details { margin: 4px 0 8px; }
+summary { cursor: pointer; color: var(--info); font-size: 12px; }
+.row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row > strong { flex: none; font-size: 13px; font-weight: 500; word-break: break-word; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tags .pill { margin-top: 0; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.columns .panel { margin-bottom: 0; }
+.empty { color: var(--muted); text-align: center; padding: 32px 10px; font-size: 12.5px; }
+
+/* 一条任务的详情 */
+.detail-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+.detail-title { display: flex; align-items: center; gap: 10px; }
+.detail-title .pill { margin-top: 0; }
+.detail-title h1 { margin: 0; font-size: 16px; font-weight: 600; word-break: break-word; }
+.detail-head .meta { margin-top: 6px; }
+.detail-body { padding: 14px 18px 18px; font-size: 12.5px; }
+
+/* 配置 */
+/* 聊天：左边会话列表，右边消息和输入框 */
+.chat-layout { display: grid; grid-template-columns: 268px 1fr; gap: 14px; align-items: stretch; }
+.chat-list-panel { margin-bottom: 0; display: flex; flex-direction: column; height: calc(100vh - 200px); }
+.chat-items { overflow: auto; flex: 1; }
+.chat-item { display: block; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; color: var(--text); font: inherit; }
+.chat-item:hover { background: var(--raised); }
+.chat-item.on { background: var(--raised); border-left: 2px solid var(--accent); padding-left: 10px; }
+.chat-item strong { display: block; font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-item small { display: block; color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 侧栏会话树：目录行沿用任务树的外观（.group-head），会话行沿用任务行（.item），悬停出删除 */
+.chat-group strong { flex: 1; min-width: 0; color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-group:hover .row-actions { display: inline-flex; }
+.row-actions { flex: none; display: none; gap: 2px; }
+.row-add, .row-del { border: 0; background: none; color: var(--dim); cursor: pointer; font: inherit; font-size: 12px; line-height: 1; padding: 3px 5px; border-radius: 4px; }
+.row-add:hover, .row-del:hover { background: var(--line); color: var(--text); }
+.row-del.confirm { color: var(--bad); font-weight: 600; white-space: nowrap; }
+.chat-row { position: relative; padding-right: 30px; }
+.chat-row.nested { padding-left: 16px; }
+.chat-row .row-del { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); opacity: 0; }
+.chat-row:hover .row-del, .chat-row .row-del.confirm { opacity: 1; }
+/* 会话树挂在“对话”导航项下面：整块缩进对齐导航文字；新建入口是对话行右侧的两个小图标。
+   min-width:0 防止树里的不换行长文本把 grid 列撑到 max-content（会把整列导航拉宽溢出侧栏） */
+.chat-tree { min-width: 0; overflow: hidden; padding: 0 0 6px 27px; }
+.chat-tree .chat-group { padding-left: 8px; }
+.nav-add { display: inline-flex; gap: 2px; align-items: center; margin-left: auto; }
+.nav-add-btn { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--dim); cursor: pointer; }
+.nav-add-btn svg { width: 14px; height: 14px; }
+.nav-add-btn:hover { background: var(--line); color: var(--text); }
+.chat-new-folder { display: flex; gap: 6px; padding: 4px 10px 8px; align-items: center; }
+.chat-new-folder input { flex: 1; min-width: 0; background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 12px; }
+.chat-new-folder input:focus { outline: none; border-color: var(--accent); }
+.panel-actions { display: inline-flex; gap: 10px; }
+/* 插件/技能页：标题+副标题+搜索框，按智能体分组的两列卡片网格 */
+.ps-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ps-head small { color: var(--dim); font-size: 12px; }
+.panel-header .ps-head h2 { margin: 0; }
+#skillSearch { flex: none; width: 220px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 18px; background: #fff; color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+#skillSearch:focus { border-color: var(--accent); }
+.ps-body { padding: 2px 14px 14px; }
+.ps-agent { display: flex; align-items: center; gap: 8px; margin: 12px 2px 6px; font-size: 13.5px; font-weight: 600; }
+.ps-agent .num { min-width: 20px; text-align: center; }
+.skill-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 26px; }
+.skill-card { display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px; border-radius: 8px; min-width: 0; }
+.skill-card:hover { background: var(--side); }
+.skill-card.extra { display: none; }
+.cube { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; }
+.cube svg { width: 20px; height: 20px; }
+.skill-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.skill-main strong { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skill-main small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skill-check { flex: none; color: var(--dim); font-size: 13px; line-height: 32px; }
+.skill-more { margin: 4px 2px 0; }
+.chat-window { margin-bottom: 0; display: flex; flex-direction: column; height: calc(100vh - 200px); }
+.chat-messages { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; background: var(--side); }
+.msg { margin-bottom: 10px; }
+.msg-role { display: block; color: var(--dim); font-size: 11px; margin-bottom: 2px; }
+.msg-text { white-space: pre-wrap; word-break: break-word; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+.msg.user .msg-text { background: #eaf2fe; border-color: #cfe0fa; }
+.msg.assistant .msg-text { background: #ecf8f0; border-color: #d7eedd; }
+.chat-hint { color: var(--muted); font-size: 12px; padding: 8px 14px 0; }
+.chat-input { flex: none; border-top: 1px solid var(--line); padding: 10px 12px; display: flex; gap: 8px; align-items: flex-end; }
+.chat-input textarea { flex: 1; resize: none; background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 12.5px; min-height: 44px; max-height: 160px; }
+.chat-input textarea:focus { outline: none; border-color: var(--accent); }
+.chat-send { flex: none; border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+.chat-send:disabled { opacity: .5; cursor: default; }
+.kv { display: grid; grid-template-columns: 116px 1fr; gap: 6px 14px; margin: 0; padding: 12px 14px; font-size: 12.5px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div id="sideTop"></div>
+    <div class="side-foot" id="sideFoot"></div>
+  </aside>
+  <main class="main">
+    <header class="bar" id="bar"></header>
+    <div class="content" id="content"><div class="empty">加载中…</div></div>
+    <footer class="foot" id="foot"></footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const REFRESH_MS = 5000;
+  const SIDE_LIMIT = 8;
+  const BUCKETS = [['running', '执行中'], ['assigned', '待执行'], ['attention', '需要处理'], ['waiting', '等人推进']];
+  const VIEWS = { overview: '概览', chats: '对话', tasks: '任务', runs: '最近执行', plugins: '插件', skills: '技能', agents: '本机智能体', settings: '配置' };
+  const PRIORITY = { low: '低', normal: '普通', high: '高', urgent: '紧急' };
+  const PERMISSION = { readonly: '只读', workspace: '可改执行目录', full: '不限制' };
+  const PLATFORMS = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
+  const RUN_LABELS = { completed: '执行完成', failed: '执行失败', incomplete: '报告未完成' };
+  const icon = body => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const ICON = {
+    overview: icon('<rect x="2" y="2" width="5" height="5" rx="1.3"/><rect x="9" y="2" width="5" height="5" rx="1.3"/><rect x="2" y="9" width="5" height="5" rx="1.3"/><rect x="9" y="9" width="5" height="5" rx="1.3"/>'),
+    tasks: icon('<path d="M3 4h10M3 8h10M3 12h6"/>'),
+    runs: icon('<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.4 1.5"/>'),
+    agents: icon('<rect x="2.5" y="5" width="11" height="8" rx="2.2"/><path d="M8 5V2.6M11 2.6H8"/>'),
+    settings: icon('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/>'),
+    chats: icon('<path d="M2.5 3.5h11v7h-6l-3 2.8V10.5h-2z"/>'),
+    plugins: icon('<path d="M5.5 2.5v2.6M10.5 2.5v2.6"/><path d="M4 5.1h8v3.2a4 4 0 0 1-4 4 4 4 0 0 1-4-4z"/><path d="M8 12.3v1.7"/>'),
+    skills: icon('<path d="M9.2 1.8 4.2 8.6h3l-.8 5.6 5.2-6.8h-3.1z"/>'),
+    chatAdd: icon('<path d="M2.5 3.5h11v7h-6l-3 2.8V10.5h-2z"/><path d="M8 5.6v3.2M6.4 7.2h3.2"/>'),
+    folderAdd: icon('<path d="M1.8 4h4.4l1.3 1.6H14.2V13H1.8z"/><path d="M8 7.4v3M6.5 8.9h3"/>')
+  };
+
+  let state = null;         // 客户端最近一次给出的状态
+  let view = 'overview';    // 当前看的是哪一页；task 是侧边栏里点开的一条任务
+  // 导航项上的树是否展开：进入对应页自动展开，再点一下导航项收起，再点一下又展开
+  const treeOpen = { chats: false, tasks: false };
+  let selectedTaskId = '';
+  let filter = 'all';
+  let timer = 0;
+  let taskDetail = null;    // 任务详情页最近一次取到的内容
+  let loadError = '';       // 最近一次取状态失败的原因；取到之后清空
+  let chatList = [];        // 会话列表（不含消息正文）
+  // 团队目录的折叠状态和“见过的任务”：记在 localStorage，重启客户端后保持。
+  // 折叠着的团队里有新任务出现时自动展开，避免漏看
+  const COLLAPSED_KEY = 'liteflow-collapsed-teams';
+  const SEEN_KEY = 'liteflow-team-seen';
+  // localStorage 在无头浏览器、隐私模式等环境会被拒绝访问：这时退回内存，功能照常只是不持久
+  const settingsStore = (() => {
+    try {
+      const probe = window.localStorage;
+      probe.setItem('liteflow-probe', '1');
+      probe.removeItem('liteflow-probe');
+      return probe;
+    } catch {
+      const memory = new Map();
+      return { getItem: key => (memory.has(key) ? memory.get(key) : null), setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
+    }
+  })();
+  const loadSetting = (key, fallback) => {
+    try {
+      const saved = settingsStore.getItem(key);
+      return saved === null ? fallback : JSON.parse(saved);
+    } catch {
+      return fallback;
+    }
+  };
+  const saveSetting = (key, value) => {
+    try {
+      settingsStore.setItem(key, JSON.stringify(value));
+    } catch { /* 存不下就算了，不影响使用 */ }
+  };
+  let collapsedTeams = new Set(loadSetting(COLLAPSED_KEY, []));
+  let teamSeen = loadSetting(SEEN_KEY, {});
+  const persistTreeState = () => {
+    saveSetting(COLLAPSED_KEY, [...collapsedTeams]);
+    saveSetting(SEEN_KEY, teamSeen);
+    saveSetting(CHAT_FOLDERS_KEY, [...collapsedChatFolders]);
+  };
+  function toggleTeam(name) {
+    if (collapsedTeams.has(name)) collapsedTeams.delete(name); else collapsedTeams.add(name);
+    persistTreeState();
+    render();
+  }
+  // 会话侧栏的目录（ZCode 式分组）：折叠状态记在 localStorage
+  const CHAT_FOLDERS_KEY = 'liteflow-collapsed-chat-folders';
+  let collapsedChatFolders = new Set(loadSetting(CHAT_FOLDERS_KEY, []));
+  let chatFolders = [];     // 会话目录列表（GET /ui/chats 带回来）
+  let addingFolder = false; // 正在内联输入新目录名
+  let confirmDelete = '';   // 两击确认删除：记下待确认的会话/目录 id
+  let confirmTimer = 0;
+  function armConfirmReset(id) {
+    if (confirmTimer) clearTimeout(confirmTimer);
+    confirmTimer = setTimeout(() => {
+      if (confirmDelete === id) { confirmDelete = ''; render(); }
+    }, 4000);
+  }
+  let chatDetail = null;    // 打开的会话（含消息）
+  let openChatId = '';      // 正在看的会话；空字符串表示“新对话”
+  let chatMessageCount = -1;
+  let toggleError = '';     // 最近一次开关设置失败的原因
+  const expanded = new Set();
+  const openDetails = new Set();
+  const painted = {};       // 每一块最近一次画出来的内容；没有变化时不重画
+  const $ = id => document.getElementById(id);
+
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+  // ---------- 极简 Markdown 渲染（智能体的回复用） ----------
+  // 先整体转义防注入，再按白名单标签生成 HTML；链接只放行 http(s)。覆盖 Codex 回复里常见的写法：
+  // 围栏代码块、行内代码、标题、有序/无序列表、粗体、斜体、表格、引用、分隔线、链接和裸网址
+  function inlineMd(text) {
+    return text.replace(
+      /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\(https?:\/\/[^)\s]+\))|(https?:\/\/[^\s<）)]+)/g,
+      (match, code, bold, em, link, bare) => {
+        if (code) return `<code>${code.slice(1, -1)}</code>`;
+        if (bold) return `<strong>${bold.slice(2, -2)}</strong>`;
+        if (em) return `<em>${em.slice(1, -1)}</em>`;
+        if (link) {
+          const parts = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(link);
+          return `<a href="${parts[2]}" target="_blank" rel="noopener noreferrer">${parts[1]}</a>`;
+        }
+        if (bare) return `<a href="${bare}" target="_blank" rel="noopener noreferrer">${bare}</a>`;
+        return match;
+      }
+    );
+  }
+
+  function renderMarkdown(text) {
+    const lines = esc(String(text || '')).split(/\r?\n/);
+    const html = [];
+    let para = [];
+    let listTag = '';
+    let listItems = [];
+    let tableRows = [];
+    let codeLines = null;
+    const closePara = () => { if (para.length) { html.push(`<p>${para.map(inlineMd).join('<br>')}</p>`); para = []; } };
+    const closeList = () => { if (listTag) { html.push(`<${listTag}>${listItems.map(item => `<li>${inlineMd(item)}</li>`).join('')}</${listTag}>`); listTag = ''; listItems = []; } };
+    const closeTable = () => {
+      if (!tableRows.length) return;
+      const isSeparator = row => /^\|?[\s:|-]+\|?$/.test(row) && row.includes('-');
+      const rows = tableRows.filter(row => !isSeparator(row));
+      if (rows.length) {
+        const cells = row => row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(cell => inlineMd(cell.trim()));
+        html.push(`<table>${rows.map((row, index) => `<tr>${cells(row).map(cell => `<${index === 0 ? 'th' : 'td'}>${cell}</${index === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('')}</table>`);
+      }
+      tableRows = [];
+    };
+    const flushAll = () => { closePara(); closeList(); closeTable(); };
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, '');
+      if (codeLines !== null) {
+        if (/^```/.test(line)) { html.push(`<pre><code>${codeLines.join('\n')}</code></pre>`); codeLines = null; }
+        else codeLines.push(line);
+        continue;
+      }
+      if (/^```/.test(line.trim())) { flushAll(); codeLines = []; continue; }
+      if (!line.trim()) { flushAll(); continue; }
+      const trimmed = line.trim();
+      if (trimmed.startsWith('|') || (tableRows.length && trimmed.includes('|'))) { closePara(); closeList(); tableRows.push(trimmed); continue; }
+      closeTable();
+      const unordered = /^\s*[-*+]\s+(.*)$/.exec(line);
+      const ordered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (unordered) { if (listTag === 'ol') closeList(); if (!listTag) listTag = 'ul'; listItems.push(unordered[1]); continue; }
+      if (ordered) { if (listTag === 'ul') closeList(); if (!listTag) listTag = 'ol'; listItems.push(ordered[1]); continue; }
+      closeList();
+      const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed);
+      if (heading) { closePara(); html.push(`<h4>${inlineMd(heading[2])}</h4>`); continue; }
+      if (/^(-{3,}|\*{3,})$/.test(trimmed)) { closePara(); html.push('<hr>'); continue; }
+      if (trimmed.startsWith('&gt;')) { closePara(); html.push(`<blockquote>${inlineMd(trimmed.replace(/^&gt;\s?/, ''))}</blockquote>`); continue; }
+      para.push(trimmed);
+    }
+    if (codeLines !== null) html.push(`<pre><code>${codeLines.join('\n')}</code></pre>`);
+    flushAll();
+    return html.join('');
+  }
+  // 任务里的链接只放行 http 和 https
+  const safeUrl = value => (/^https?:\/\/\S+$/i.test(String(value || '')) ? String(value) : '');
+  // 可折叠的内容记着一个键，重画之后照原来的样子展开
+  const fold = key => (openDetails.has(key) ? ' open' : '');
+
+  function formatTime(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  function formatAgo(value) {
+    const seconds = Math.floor((Date.now() - new Date(value).getTime()) / 1000);
+    if (!Number.isFinite(seconds) || seconds < 0) return '';
+    if (seconds < 10) return '刚刚';
+    if (seconds < 60) return `${seconds} 秒前`;
+    const minutes = Math.floor(seconds / 60);
+    return minutes < 60 ? `${minutes} 分钟前` : `${Math.floor(minutes / 60)} 小时前`;
+  }
+
+  function formatDuration(ms) {
+    const seconds = Math.max(0, Math.round(ms / 1000));
+    if (seconds < 60) return `${seconds} 秒`;
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return seconds % 60 ? `${minutes} 分 ${seconds % 60} 秒` : `${minutes} 分钟`;
+    return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
+  }
+
+  function bucketOf(task) {
+    if (task.status === 'running') return 'running';
+    if (task.status === 'assigned') return 'assigned';
+    if (task.status === 'failed' || task.status === 'cancelled') return 'attention';
+    return task.status === 'pending' ? 'waiting' : '';
+  }
+
+  // 状态的写法和主服务的需求看板一致
+  function badgeOf(task) {
+    if (task.status === 'cancelled') return ['已挂起', ''];
+    if (task.status === 'running') return ['执行中', 'running'];
+    if (task.status === 'assigned') return ['待执行', 'assigned'];
+    if (task.status === 'failed') return [task.incomplete ? '未完成' : '执行失败', 'failed'];
+    return ['等人推进', 'pending'];
+  }
+
+  function countBuckets(tasks) {
+    const counts = { all: tasks.length, running: 0, assigned: 0, attention: 0, waiting: 0 };
+    for (const task of tasks) if (counts[bucketOf(task)] !== undefined) counts[bucketOf(task)] += 1;
+    return counts;
+  }
+
+  // 和上次画的一样就不动它：展开的状态、滚动位置都保持原样。
+  // 聊天输入框里的草稿和焦点也要保住，轮询重画时不能把正在输入的话清掉
+  function paint(id, html) {
+    if (painted[id] === html) return false;
+    painted[id] = html;
+    const box = $(id);
+    const editor = box.querySelector('#chatText');
+    const draft = editor ? editor.value : null;
+    const focused = editor ? document.activeElement === editor : false;
+    const top = box.scrollTop;
+    box.innerHTML = html;
+    const again = box.querySelector('#chatText');
+    if (again && draft !== null) {
+      again.value = draft;
+      if (focused) again.focus();
+    }
+    box.scrollTop = top;
+    return true;
+  }
+
+  function render() {
+    paint('sideTop', sideTopHtml());
+    paint('sideFoot', sideFootHtml());
+    paint('bar', barHtml());
+    if (paint('content', contentHtml())) afterPaint();
+    $('foot').textContent = state
+      ? `配置文件：${state.config.file}${state.config.fileExists ? '' : '（不存在，现在用的是环境变量和默认值）'} · 任务和状态每 5 秒自动刷新 · 更新于 ${formatTime(Date.now())}`
+      : '';
+    refreshClock();
+  }
+
+  // 重画之后把异步取来的内容补回去
+  function afterPaint() {
+    if (view === 'tasks') for (const id of expanded) loadDetail(id);
+    if (view === 'task') loadTaskDetail();
+    if (view === 'plugins' || view === 'skills') applySkillFilter();
+    if (view === 'chats' && chatDetail && chatDetail.messages.length !== chatMessageCount) {
+      chatMessageCount = chatDetail.messages.length;
+      const box = $('chatMessages');
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+  }
+
+  /* ---------- 侧边栏 ---------- */
+  function navActive() {
+    return view === 'task' ? 'tasks' : view;
+  }
+
+  function sideTopHtml() {
+    const [cls, label] = connState();
+    const counts = state ? countBuckets(state.tasks) : { all: 0 };
+    const items = [
+      ['overview', '概览', ''], ['chats', '对话', chatList.length], ['tasks', '任务', counts.all], ['runs', '最近执行', state ? state.history.length : 0],
+      ['plugins', '插件', state ? state.agents.reduce((n, agent) => n + (agent.mcpServers || []).length, 0) : ''], ['skills', '技能', state ? state.agents.reduce((n, agent) => n + (agent.skills || []).length, 0) : ''],
+      ['agents', '本机智能体', state ? state.agents.length : 0], ['settings', '配置', '']
+    ];
+    // 会话树/任务树分别挂在“对话”“任务”导航项上：进入该页自动展开，再点一下导航项收起，再点一下又展开。
+    // 新增小图标放对话行行尾（原来数字角标的位置），对话项不显示会话个数角标（个数在树里的目录行上看）。
+    // 本机智能体、配置单独放底部一块，用分隔线和上面的导航隔开
+    const renderItem = ([key, text, total]) => {
+      const active = navActive() === key;
+      const onChats = key === 'chats' && active && treeOpen.chats;
+      const addIcons = onChats ? `<span class="nav-add"><span class="nav-add-btn" role="button" data-chat-new title="新建对话">${ICON.chatAdd}</span><span class="nav-add-btn" role="button" data-chat-new-folder title="新建目录">${ICON.folderAdd}</span></span>` : '';
+      const badge = key === 'chats' ? '' : (total ? `<span class="num">${total}</span>` : '');
+      const tree = key === 'chats' && onChats ? sideChatTreeHtml() : (key === 'tasks' && active && treeOpen.tasks ? sideTaskTreeHtml() : '');
+      return `<button type="button" class="nav-item${active ? ' on' : ''}" data-view="${key}"${key === 'tasks' && view === 'task' ? ' title="回到任务列表"' : ''}>${ICON[key]}<span>${text}</span>${addIcons}${badge}</button>${tree}`;
+    };
+    return `<div class="brand"><span class="logo">L</span><strong>LiteFlow 客户端</strong></div>
+      <div class="conn"><i class="dot ${cls}"></i>${label}</div>
+      <div class="nav nav-main">${items.slice(0, 4).map(renderItem).join('')}</div>
+      <div class="nav nav-mid">${items.slice(4, 6).map(renderItem).join('')}</div>
+      <div class="nav nav-foot">${items.slice(6).map(renderItem).join('')}</div>`;
+  }
+
+  // 任务按所属团队分组：有团队名的在前（按首次出现的顺序），没有的归“未分配团队”放最后
+  function teamGroups(tasks) {
+    const groups = [];
+    const index = new Map();
+    for (const task of tasks) {
+      const name = task.teamName || '未分配团队';
+      if (!index.has(name)) {
+        index.set(name, groups.length);
+        groups.push({ name, tasks: [] });
+      }
+      groups[index.get(name)].tasks.push(task);
+    }
+    // “未分配团队”挪到最后
+    const unassigned = groups.findIndex(group => group.name === '未分配团队');
+    if (unassigned >= 0 && unassigned !== groups.length - 1) groups.push(groups.splice(unassigned, 1)[0]);
+    return groups;
+  }
+
+  // 任务树（团队→任务两级）：和会话树一样直接挂在“任务”导航项下面，选中任务页时展开。
+  // 只做展示和切换，没有新增/删除。折叠着的团队里有没见过的新任务时自动展开，防止漏看；然后把现在这批记成“见过”
+  function sideTaskTreeHtml() {
+    if (navActive() !== 'tasks') return '';
+    const tasks = state ? state.tasks : [];
+    for (const group of teamGroups(tasks)) {
+      const seen = teamSeen[group.name] || [];
+      if (collapsedTeams.has(group.name) && seen.length && group.tasks.some(task => !seen.includes(task.id))) collapsedTeams.delete(group.name);
+      teamSeen[group.name] = group.tasks.map(task => task.id);
+    }
+    persistTreeState();
+    const groups = teamGroups(tasks).map(group => {
+      const collapsed = collapsedTeams.has(group.name);
+      const rows = collapsed ? '' : group.tasks.map(task => {
+        const [text] = badgeOf(task);
+        const bucket = bucketOf(task);
+        return `<button type="button" class="item${view === 'task' && selectedTaskId === task.id ? ' on' : ''}" data-task="${esc(task.id)}" title="${esc(task.title)}"><strong><i class="sw ${bucket}"></i>${esc(task.title)}</strong><small>${esc([text, task.stage || '未设阶段'].filter(Boolean).join(' · '))}</small></button>`;
+      }).join('');
+      return `<button type="button" class="group-head" data-team-toggle="${esc(group.name)}" title="${collapsed ? '展开这个团队的任务' : '收起这个团队的任务'}"><span class="chev ${collapsed ? '' : 'open'}">▸</span><i class="sw team"></i>${esc(group.name)}<span class="num">${group.tasks.length}</span></button>${rows}`;
+    }).join('');
+    return `<div class="chat-tree task-tree">${groups || '<div class="empty" style="padding: 2px 12px 8px">没有任务</div>'}</div>`;
+  }
+
+  // 会话树（ZCode 式）：直接挂在“对话”导航项下面（选中对话页才展开），新增入口是对话行右侧的两个小图标。
+  // 目录行悬停出 ＋/×，会话行悬停出 ×；删除用两击确认（confirmDelete 记 id，4 秒超时复位）。
+  // 目录行是 div 不是 button（里面要放按钮），外观沿用任务树的 .group-head
+  function sideChatTreeHtml() {
+    if (navActive() !== 'chats') return '';
+    // 重画会重建输入框：把正在输入的目录名带上，重画后原样恢复
+    const pendingName = addingFolder ? (document.getElementById('chatFolderName')?.value || '') : '';
+    const folderRow = folder => {
+      const kids = chatList.filter(chat => chat.folderId === folder.id);
+      const closed = collapsedChatFolders.has(folder.id);
+      const confirming = confirmDelete === folder.id;
+      return `<div class="group-head chat-group" data-chat-folder="${esc(folder.id)}" title="${esc(folder.name)}"><span class="chev ${closed ? '' : 'open'}">▸</span><strong>${esc(folder.name)}</strong><span class="num">${kids.length}</span><span class="row-actions"><button type="button" class="row-add" data-chat-add-in="${esc(folder.id)}" title="在这个目录里新建对话">＋</button><button type="button" class="row-del${confirming ? ' confirm' : ''}" data-chat-folder-del="${esc(folder.id)}" title="删除目录">${confirming ? '确认' : '×'}</button></span></div>${closed ? '' : kids.map(chat => sideChatItem(chat, true)).join('')}`;
+    };
+    const newFolderRow = addingFolder ? `<div class="chat-new-folder"><input id="chatFolderName" type="text" placeholder="目录名称，Enter 确认" maxlength="30" value="${esc(pendingName)}"><button type="button" class="row-add confirm" id="chatFolderSave" title="保存目录">✓</button></div>` : '';
+    const rows = `${chatFolders.map(folderRow).join('')}${chatList.filter(chat => !chat.folderId).map(chat => sideChatItem(chat)).join('')}`;
+    return `<div class="chat-tree">${newFolderRow}${rows || '<div class="empty" style="padding: 2px 12px 8px">还没有会话</div>'}</div>`;
+  }
+
+  // 侧栏会话树里的会话行：悬停出 ×，点击切到对话页并打开这条会话
+  function sideChatItem(chat, nested = false) {
+    const confirming = confirmDelete === chat.id;
+    return `<div class="item chat-row${chat.id === openChatId ? ' on' : ''}${nested ? ' nested' : ''}" data-open-chat="${esc(chat.id)}" title="${esc(chat.title)}"><strong>${esc(chat.title)}</strong><small>${chat.running ? '正在回复…' : esc(chat.lastPreview)}</small><button type="button" class="row-del${confirming ? ' confirm' : ''}" data-chat-del="${esc(chat.id)}" title="删除对话">${confirming ? '确认删除' : '×'}</button></div>`;
+  }
+
+  function sideFootHtml() {
+    if (!state) return '';
+    const node = state.node;
+    return `<span class="avatar">${esc(node.name.trim().slice(0, 1).toUpperCase() || '·')}</span><div class="who"><strong>${esc(node.name)}</strong><small>${esc(`${node.hostname} · ${PLATFORMS[node.platform] || node.platform} ${node.arch}`)}</small></div>`;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  function connState() {
+    if (!state) return ['', '加载中'];
+    const server = state.server;
+    const connected = !server.error && Boolean(state.node.agentId);
+    return server.error ? ['bad', '脱离服务端'] : connected ? ['ok', '已连接'] : ['', '正在连接'];
+  }
+
+  function execState() {
+    const exec = state.exec;
+    if (!exec.enabled) return ['', '任务执行：未开启'];
+    if (exec.problem === null) return ['', '任务执行：检查中'];
+    return exec.problem === '' ? ['ok', '任务执行：已开启'] : ['warn', '任务执行：暂不可用'];
+  }
+
+  // 详情页上的一条任务：优先用列表里的概况；任务已经不在列表里时用取到的详情
+  function selectedTask() {
+    const summary = state.tasks.find(item => item.id === selectedTaskId);
+    if (summary) return summary;
+    const data = taskDetail && taskDetail.id === selectedTaskId ? taskDetail.data : null;
+    if (!data) return state.current && state.current.taskId === selectedTaskId ? { ...state.current, status: 'running', priority: 'normal', createdAt: '' } : null;
+    const result = data.result || {};
+    return { id: data.id, title: data.title, status: data.status, priority: data.priority, stage: String(data.payload?.stage || ''), assigneeName: data.assignee_name || '',
+      createdAt: data.created_at, incomplete: result.incomplete === true, problem: '' };
+  }
+
+  function barHtml() {
+    if (!state) return '<div class="bar-title"><strong>LiteFlow 客户端</strong></div>';
+    const task = selectedTask();
+    const title = view === 'task' ? (task ? task.title : '任务详情') : VIEWS[view];
+    const [execClass, execLabel] = execState();
+    const current = state.current
+      ? `<button type="button" class="chip" data-current="${esc(state.current.taskId)}" title="查看当前任务">${state.current.phase === 'executing' ? '执行中' : '正在上报结果'}：${esc(state.current.title)}</button>`
+      : `<span class="chip">${state.reporting ? '等待上报' : '空闲'}</span>`;
+    const [cls, label] = connState();
+    return `<div class="bar-title"><strong>${esc(title)}</strong></div>
+      <div class="chips"><span class="chip"><i class="dot ${cls}"></i>${label}</span><span class="chip"><i class="dot ${execClass}"></i>执行${execLabel.slice('任务执行：'.length)}</span>${current}</div>`;
+  }
+
+  /* ---------- 内容 ---------- */
+  function contentHtml() {
+    const failed = loadError ? `<div class="banner error">取不到客户端的状态（${esc(loadError)}）。客户端可能已经停止运行。</div>` : '';
+    const toggleFailed = toggleError ? `<div class="banner warn">开关没有设置成功：${esc(toggleError)}</div>` : '';
+    if (!state) return failed || '<div class="empty">加载中…</div>';
+    const banners = failed + toggleFailed + bannersHtml();
+    if (view === 'task') return banners + taskViewHtml();
+    if (view === 'chats') return banners + chatsHtml();
+    if (view === 'tasks') return banners + tasksHtml();
+    if (view === 'runs') return banners + listPanel('最近执行', '', runsHtml());
+    if (view === 'plugins') return banners + psPanelHtml('插件', '本机各智能体配置的 MCP 服务', '搜索插件', 'mcpServers', one => [one.transport ? `传输 ${one.transport}` : '', one.command ? `命令 ${[one.command, ...(one.args || [])].join(' ')}` : '', one.url ? `地址 ${one.url}` : ''].filter(Boolean).join(' · '), '本机智能体还没有配置 MCP 服务。');
+    if (view === 'skills') return banners + psPanelHtml('技能', '本机各智能体可用的技能', '搜索技能', 'skills', one => one.description || '', '本机智能体还没有可用的技能。');
+    if (view === 'agents') return banners + listPanel('本机智能体', '', agentsHtml());
+    if (view === 'settings') return banners + settingsHtml();
+    return banners + overviewHtml();
+  }
+
+  function bannersHtml() {
+    const server = state.server;
+    let error = server.error;
+    if (error && server.errorStatus === 401) error += '\n主服务需要访问令牌：在配置文件里填上和主服务一致的 API_TOKEN，然后重新启动客户端。';
+    if (error && !state.config.fileExists) error += `\n还没有配置文件：照着 .env.example 在 ${state.config.file} 里填写主服务地址和令牌，然后重新启动客户端。`;
+    const exec = state.exec;
+    const warns = [];
+    if (state.reporting) warns.push('有一个执行结果还没有上报给主服务，连上后会自动重试。');
+    // problem 为 null 表示还没有检查过本机能不能执行
+    if (exec.enabled && exec.problem) warns.push(`任务执行暂不可用：${exec.problem}${exec.agentProblem ? `（${exec.agentProblem}）` : ''}`);
+    return `${error ? `<div class="banner error">${esc(error)}</div>` : ''}${warns.length ? `<div class="banner warn">${esc(warns.join('\n'))}</div>` : ''}`;
+  }
+
+  function statsHtml() {
+    const server = state.server;
+    const current = state.current;
+    const [dot, label] = connState();
+    const [execClass, execLabel] = execState();
+    // 卡片里的次要信息按行堆叠（.stat small 本身就是块级）
+    const serverLines = [esc(server.url)];
+    if (server.lastSyncAt) serverLines.push(`<span data-ago="${esc(server.lastSyncAt)}"></span>`);
+    const execLines = [];
+    if (!state.exec.enabled) {
+      execLines.push('在配置文件里设 EXEC_ENABLED=1 并填写 EXEC_WORKDIR 后开启');
+    } else if (state.exec.problem === '') {
+      execLines.push(`目录 ${state.exec.workdir}`);
+      execLines.push(`智能体 ${state.exec.agentKey}`);
+    } else if (state.exec.problem) {
+      execLines.push(state.exec.agentProblem ? `${state.exec.problem}（${state.exec.agentProblem}）` : state.exec.problem);
+      execLines.push(`默认智能体 ${state.exec.agentKey}`);
+    }
+    const counts = countBuckets(state.tasks);
+    return `
+      <div class="stat stat-server"><span>主服务</span><strong><i class="dot ${dot}"></i>${label}</strong>${serverLines.map(line => `<small>${line}</small>`).join('')}</div>
+      <div class="stat stat-exec"><span>智能体配置</span><strong><i class="dot ${execClass}"></i>${execLabel.replace('任务执行：', '')}</strong>${execLines.map(line => `<small>${esc(line)}</small>`).join('')}</div>
+      <div class="stat stat-current"><span>当前任务</span><strong>${current ? (current.phase === 'executing' ? '执行中' : '正在上报结果') : state.reporting ? '等待上报' : '空闲'}</strong><small>${current ? `${esc([current.stage, current.agentKey].filter(Boolean).join(' · '))} · <span data-elapsed="${esc(current.startedAt)}"></span>` : ''}</small></div>
+      <div class="stat stat-load"><span>任务负载</span><strong>${counts.running + counts.assigned}</strong><small>${BUCKETS.map(([key, text]) => `<span class="piece">${text} ${counts[key]}</span>`).join(' · ')}</small></div>`;
+  }
+
+  function overviewHtml() {
+    const runs = state.history.slice(0, 5);
+    const runsBody = runs.length ? runs.map(runHtml).join('') : '<div class="empty">这台机器还没有执行过任务。</div>';
+    return `<div class="stats">${statsHtml()}</div>
+      <div class="columns">
+        <section class="panel"><div class="panel-header"><h2>最近执行</h2>${state.history.length ? `<button type="button" class="link-button" data-view="runs">全部 ${state.history.length} 条</button>` : ''}</div>${runsBody}</section>
+        <section class="panel"><div class="panel-header"><h2>本机智能体</h2>${state.agents.length ? `<button type="button" class="link-button" data-view="agents">全部 ${state.agents.length} 个</button>` : ''}</div>${agentsHtml(true)}</section>
+      </div>`;
+  }
+
+  function listPanel(title, extra, body) {
+    return `<section class="panel"><div class="panel-header"><h2>${title}</h2>${extra}</div>${body}</section>`;
+  }
+
+  function taskMeta(task) {
+    return [
+      task.stage,
+      task.assigneeName ? `负责人 ${task.assigneeName}` : '',
+      task.priority !== 'normal' ? `优先级 ${PRIORITY[task.priority] || task.priority}` : '',
+      `创建于 ${formatTime(task.createdAt)}`
+    ].filter(Boolean).join(' · ');
+  }
+
+  function taskRowHtml(task) {
+    const [text, className] = badgeOf(task);
+    // 执行中的任务已经跑了多久由 refreshClock 每秒填，这里不留文字，列表不会因为时间流逝而重画
+    const side = task.status === 'running' && task.startedAt
+      ? `<span class="duration" data-elapsed="${esc(task.startedAt)}"></span>`
+      : task.durationMs ? `<span class="duration">用时 ${formatDuration(task.durationMs)}</span>` : '';
+    return `<article class="task${expanded.has(task.id) ? ' open' : ''}" data-id="${esc(task.id)}">
+      <div class="task-row"><span class="caret">▸</span><span class="pill ${className}">${text}</span>
+        <div class="task-main"><strong>${esc(task.title)}</strong><div class="meta">${esc(taskMeta(task))}</div>${task.problem ? `<div class="problem">${esc(task.problem)}</div>` : ''}</div>
+        ${side}
+      </div>
+      <div class="detail"><div class="detail-box"></div></div>
+    </article>`;
+  }
+
+  function tasksHtml() {
+    const counts = countBuckets(state.tasks);
+    const tabs = [['all', '全部'], ...BUCKETS].map(([key, text]) =>
+      `<button type="button" class="filter${filter === key ? ' on' : ''}" data-filter="${key}">${text}${counts[key] ? ` ${counts[key]}` : ''}</button>`).join('');
+    const tasks = state.tasks.filter(task => bucketOf(task) && (filter === 'all' || bucketOf(task) === filter));
+    let empty = '';
+    if (state.server.error) empty = '连不上主服务，取不到任务。';
+    else if (!state.node.agentId) empty = '还没有连接上主服务。';
+    else if (!state.tasks.length) empty = '现在没有派给这台机器的任务。';
+    else if (!tasks.length) empty = '这一类里没有任务。';
+    // 按 团队→任务 两级展示
+    const body = empty ? `<div class="empty">${esc(empty)}</div>` : teamGroups(tasks).map(group => `<div class="team-head"><i class="sw team"></i>${esc(group.name)}<span class="num">${group.tasks.length}</span></div>${group.tasks.map(taskRowHtml).join('')}`).join('');
+    return listPanel('派给这台机器的任务', `<div class="filters">${tabs}</div>`, body);
+  }
+
+  // 侧边栏里点开的一条任务：概况来自列表，描述、执行结果和流转记录另外去取
+  function taskViewHtml() {
+    const task = selectedTask();
+    const [text, className] = task ? badgeOf(task) : ['', ''];
+    const body = taskDetail && taskDetail.id === selectedTaskId ? taskDetail.html : '<div class="empty">读取中…</div>';
+    return `<section class="panel">
+      <div class="detail-head">
+        <div class="detail-title">${task ? `<span class="pill ${className}">${text}</span>` : ''}<h1>${esc(task ? task.title : '任务详情')}</h1></div>
+        ${task ? `<div class="meta">${esc(taskMeta(task))}</div>${task.problem ? `<div class="problem">${esc(task.problem)}</div>` : ''}` : ''}
+        ${task && chatList.find(chat => chat.taskId === task.id) ? `<div style="margin-top: 8px"><button type="button" class="link-button" data-open-chat="${esc(chatList.find(chat => chat.taskId === task.id).id)}">继续聊（接上当时的 Codex 会话）</button></div>` : ''}
+        ${task && !['running', 'assigned'].includes(task.status) && !chatList.find(chat => chat.taskId === task.id) ? `<div style="margin-top: 8px"><button type="button" class="link-button" data-intervene="${esc(task.id)}">人工接入（开启对话，让 Codex 协助处理）</button></div>` : ''}
+      </div>
+      <div class="detail-body" id="taskDetail">${body}</div>
+    </section>`;
+  }
+
+  function runHtml(run) {
+    const [text, className] = run.reason === 'interrupted' ? ['中断', 'failed']
+      : run.status === 'aborted' ? ['中止', '']
+        : run.status === 'completed' ? ['完成', 'completed'] : [run.incomplete ? '未完成' : '失败', 'failed'];
+    const meta = [formatTime(run.finishedAt || run.startedAt), run.stage, run.executorName || run.agentKey, `用时 ${formatDuration(run.durationMs)}`].filter(Boolean).join(' · ');
+    return `<div class="row"><span class="pill ${className}">${text}</span><div class="row-main"><strong>${esc(run.title)}</strong><div class="meta">${esc(meta)}</div>${run.problem ? `<div class="problem">${esc(run.problem)}</div>` : ''}${run.summary ? `<details data-key="run:${esc(run.id)}"${fold(`run:${run.id}`)}><summary>结论</summary><div class="md">${renderMarkdown(run.summary)}</div></details>` : ''}</div></div>`;
+  }
+
+  function runsHtml() {
+    return state.history.length ? state.history.map(runHtml).join('') : '<div class="empty">这台机器还没有执行过任务。</div>';
+  }
+
+  // hidePath：概览上不直接展示智能体路径，悬停整行才看得到；“本机智能体”页仍然直接展示
+  function agentsHtml(hidePath = false) {
+    const agents = state.agents;
+    return agents.length ? agents.map(agent => `
+      <div class="row"${hidePath && agent.path ? ` title="${esc(agent.path)}"` : ''}><strong>${esc(agent.name)}</strong>
+        <div class="row-main"><div class="meta">${esc(hidePath ? (agent.version || (agent.path ? '路径悬停可见' : '')) : [agent.version, agent.path].filter(Boolean).join(' · '))}</div></div>
+        <span class="tags"><span class="pill ${agent.running ? 'completed' : ''}">${agent.running ? '运行中' : '未运行'}</span>${agent.executable ? '<span class="pill assigned">可以执行任务</span>' : ''}<button type="button" class="toggle ${agent.reported ? 'on' : ''}" data-report-toggle="${esc(agent.key)}" data-on="${agent.reported ? '1' : '0'}" aria-pressed="${agent.reported ? 'true' : 'false'}" ${agent.configExcluded ? 'disabled title="这个智能体在配置文件的 REPORT_AGENTS_EXCLUDE 里排除了；要在页面上开启，先把它从配置文件里去掉"' : `title="${agent.reported ? '正在上报给主服务，点击停止' : '没有上报给主服务，点击恢复'}"`}><span class="toggle-label">上报</span><span class="toggle-track"><i class="toggle-knob"></i></span></button></span>
+      </div>`).join('') : `<div class="empty">${state.config.reportsLocalAgents ? '还没有检查到本机智能体。' : '没有开启本机智能体检查（REPORT_LOCAL_AGENTS=0）。'}</div>`;
+  }
+
+  // 插件/技能页：按示意图做卡片网格——标题+副标题+搜索框，按智能体分组，两列卡片（图标+名字+描述+右侧勾），
+  // 超过 6 个折叠成“查看…”行，点击展开；搜索框直接在页面上过滤（不重画，免得输入框丢焦点），重画后重新应用
+  const expandedLists = new Set(); // 每个智能体分组“查看更多”的展开状态（键 = 页面:智能体）
+  function cubeIcon(name) {
+    let hash = 0;
+    for (const ch of String(name)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    const hue = hash % 360;
+    return `<span class="cube" style="background: hsl(${hue} 70% 93%)"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,3 19,7 12,11 5,7" fill="hsl(${hue} 65% 62%)"/><polygon points="19,7 19,15 12,19 12,11" fill="hsl(${hue} 65% 52%)"/><polygon points="5,7 12,11 12,19 5,15" fill="hsl(${hue} 65% 44%)"/></svg></span>`;
+  }
+  function psPanelHtml(title, subtitle, placeholder, field, describe, emptyText) {
+    const sections = state.agents.map(agent => ({ agent, rows: (agent[field] || []).map(raw => {
+      const one = typeof raw === 'string' ? { name: raw } : raw;
+      return { name: one.name || '', detail: describe(one) };
+    }).filter(row => row.name) })).filter(section => section.rows.length);
+    const body = sections.length ? sections.map(({ agent, rows }) => {
+      const key = `${field}:${agent.key}`;
+      const open = expandedLists.has(key);
+      const cards = rows.map((row, index) => `
+        <div class="skill-card${!open && index >= 6 ? ' extra' : ''}" data-name="${esc(row.name.toLowerCase())}">${cubeIcon(row.name)}<span class="skill-main"><strong>${esc(row.name)}</strong><small>${esc(row.detail)}</small></span><span class="skill-check">✓</span></div>`).join('');
+      const rest = rows.length - 6;
+      const listed = rows.slice(6, 9).map(row => row.name);
+      const more = !open && rest > 0 ? `<button type="button" class="link-button skill-more" data-skill-more="${esc(key)}">查看 ${esc(listed.join('、'))}${rest > listed.length ? `，另有 ${rest - listed.length} 项` : ''}</button>` : '';
+      return `<div class="ps-section" data-key="${esc(key)}"><h3 class="ps-agent">${esc(agent.name)}<span class="num">${rows.length}</span></h3><div class="skill-grid">${cards}</div>${more}</div>`;
+    }).join('') : `<div class="empty" style="padding: 24px">${emptyText}</div>`;
+    return `<section class="panel">
+      <div class="panel-header"><div class="ps-head"><h2>${title}</h2><small>${subtitle}</small></div><input id="skillSearch" type="search" placeholder="${placeholder}" autocomplete="off"></div>
+      <div class="ps-body">${body}</div>
+    </section>`;
+  }
+  // 搜索过滤：直接改 DOM（卡片按名字匹配显隐，过滤时忽略“查看更多”的折叠全量展示）
+  function applySkillFilter() {
+    const input = document.getElementById('skillSearch');
+    if (!input) return;
+    const query = input.value.trim().toLowerCase();
+    for (const section of document.querySelectorAll('.ps-section')) {
+      let visible = 0;
+      for (const card of section.querySelectorAll('.skill-card')) {
+        const hit = !query || (card.dataset.name || '').includes(query);
+        card.style.display = hit ? '' : 'none';
+        if (hit) visible++;
+      }
+      section.style.display = visible ? '' : 'none';
+      const more = section.querySelector('.skill-more');
+      if (more) more.style.display = query ? 'none' : '';
+    }
+  }
+
+  // 配置页里“不上报的智能体”一行：分清是配置文件排除的还是页面上关掉的
+  function excludedSummaryHtml() {
+    const nameOfKey = key => state.agents.find(agent => agent.key === key)?.name || key;
+    const nameOfEntry = entry => state.agents.find(agent => agent.key.toLowerCase() === entry || agent.name.toLowerCase() === entry)?.name || entry;
+    const stopped = state.agents.filter(agent => agent.reported === false).map(agent => agent.name);
+    if (!stopped.length) return '无（每个智能体都可以在“本机智能体”页里开关上报）';
+    const fromUi = (state.config.uiReportOff || []).map(nameOfKey);
+    const fromEnv = (state.config.reportExcluded || []).map(nameOfEntry);
+    const parts = [];
+    if (fromUi.length) parts.push(`${esc(fromUi.join('、'))}<span class="meta">（页面上关闭，点开关恢复）</span>`);
+    if (fromEnv.length) parts.push(`${esc(fromEnv.join('、'))}<span class="meta">（配置文件 REPORT_AGENTS_EXCLUDE）</span>`);
+    return parts.join('<br>') || esc(stopped.join('、'));
+  }
+
+  function settingsHtml() {
+    const node = state.node;
+    const exec = state.exec;
+    const [cls] = connState();
+    const rows = [
+      ['配置文件', `${esc(state.config.file)}${state.config.fileExists ? '' : '<br><span class="meta">不存在，现在用的是环境变量和默认值</span>'}`],
+      ['主服务', `${esc(state.server.url)} <i class="dot ${cls}"></i>`],
+      ['任务执行', exec.enabled ? `已开启 · 执行目录 ${esc(exec.workdir)} · 权限 ${PERMISSION[exec.permission] || esc(exec.permission)} · 默认智能体 ${esc(exec.agentKey)} · 单个任务最长 ${formatDuration(exec.timeoutMs)}` : '未开启（EXEC_ENABLED=0）'],
+      ['本机智能体检查', state.config.reportsLocalAgents ? '已开启' : '已关闭（REPORT_LOCAL_AGENTS=0）'],
+      ['不上报的智能体', excludedSummaryHtml()],
+      ['运行信息', `${esc(`${node.hostname} · ${PLATFORMS[node.platform] || node.platform} ${node.arch}`)} · Node ${esc(node.nodeVersion)} · 启动于 ${formatTime(node.startedAt)}`]
+    ];
+    return `<section class="panel"><div class="panel-header"><h2>配置</h2></div>
+      <dl class="kv">${rows.map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>
+      <div class="meta" style="padding: 0 14px 14px">页面只能查看。要改配置，编辑配置文件后重新启动客户端。</div>
+    </section>`;
+  }
+
+  /* ---------- 任务详情 ---------- */
+  /* ---------- 与本机 Codex 的对话 ---------- */
+  // 对话页的会话面板：只用来切换会话。新增和删除都在左侧导航栏的会话树上（sideChatTreeHtml）
+  function chatsHtml() {
+    const items = chatList.map(chat => `<div class="chat-item${chat.id === openChatId ? ' on' : ''}" data-open-chat="${esc(chat.id)}" title="${esc(chat.title)}"><strong>${esc(chat.title)}</strong><small>${chat.running ? '正在回复…' : esc(chat.lastPreview)}</small></div>`).join('');
+    const open = chatDetail;
+    const messages = open ? open.messages.map(message => `      <div class="msg ${message.role}"><span class="msg-role">${message.role === 'user' ? '你' : 'Codex'} · ${formatTime(message.at)}</span><div class="msg-text">${message.role === 'assistant' ? `<div class="md">${renderMarkdown(message.text)}</div>` : esc(message.text)}</div></div>`).join('') : '';
+    const emptyText = open ? '' : '还没有会话。在下面输入第一句话，开始和本机 Codex 对话。';
+    const linked = open && open.taskId ? `<span class="chip">来自任务：${esc((state.tasks.find(item => item.id === open.taskId) || { title: open.taskId }).title)}</span>` : '';
+    return `<div class="chat-layout">
+      <section class="panel chat-list-panel">
+        <div class="panel-header"><h2>会话</h2></div>
+        <div class="chat-items">${items || '<div class="empty">还没有会话</div>'}</div>
+      </section>
+      <section class="panel chat-window">
+        <div class="panel-header"><h2>${esc(open ? open.title : '新对话')}</h2>${linked}</div>
+        <div class="chat-messages" id="chatMessages">${messages || (emptyText ? `<div class="empty">${esc(emptyText)}</div>` : '')}</div>
+        ${open && open.taskId && !open.threadId && !open.messages.length ? '<div class="chat-hint">这条会话绑定了任务：第一条消息会自动带上任务说明和当前状态，Codex 能直接接手。</div>' : ''}
+        ${open && open.running ? '<div class="chat-hint">Codex 正在回复…</div>' : ''}
+        ${open && open.error ? `<div class="chat-hint" style="color: var(--bad)">上次没有成功：${esc(open.error)}</div>` : ''}
+        <div class="chat-input"><textarea id="chatText" rows="2" placeholder="${open ? '输入消息，Enter 发送，Shift+Enter 换行' : '和本机 Codex 说点什么…'}"></textarea><button type="button" class="chat-send" id="chatSend">发送</button></div>
+      </section>
+    </div>`;
+  }
+
+  // 任务详情页里“本地执行日志”一块：完整过程只存在执行机器上
+  function localLogHtml(log, taskId) {
+    if (!log?.exists) return '';
+    const key = `execlog:${taskId}`;
+    const size = log.size > 1024 * 1024 ? `${(log.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(log.size / 1024))} KB`;
+    return `<h3>本地执行日志</h3><div class="meta">完整过程只存在本机：${esc(log.path)}（${size}${log.truncated ? '，下面只显示结尾' : ''}）</div><details data-key="${esc(key)}"${fold(key)}><summary>展开查看</summary><div class="pre output">${esc(log.content)}</div></details>`;
+  }
+
+  function runBlockHtml(result) {
+    const status = result.status === 'completed' ? '完成' : result.status === 'aborted' ? '中止' : result.incomplete ? '未完成' : '失败';
+    const meta = [result.executorName, result.startedAt ? `开始于 ${formatTime(result.startedAt)}` : '', Number(result.durationMs) ? `用时 ${formatDuration(result.durationMs)}` : '', status].filter(Boolean).join(' · ');
+    return `<h3>最近一次执行</h3><div class="meta">${esc(meta)}</div>
+      ${result.error || result.note ? `<div class="problem">${esc(result.error || result.note)}</div>` : ''}
+      ${result.summary ? `<div class="md">${renderMarkdown(result.summary)}</div>` : ''}
+      ${result.output ? `<details data-key="output"${fold('output')}><summary>完整输出</summary><div class="pre output">${esc(result.output)}</div></details>` : ''}`;
+  }
+
+  function detailHtml(task) {
+    const payload = task.payload || {};
+    const result = task.result || {};
+    const prdUrl = safeUrl(payload.prdUrl);
+    const parts = [];
+    if (task.description) parts.push(`<h3>任务描述</h3><div class="pre">${esc(task.description)}</div>`);
+    if (prdUrl) parts.push(`<p class="link">PRD：<a href="${esc(prdUrl)}" target="_blank" rel="noopener noreferrer">${esc(prdUrl)}</a></p>`);
+    if (result.executorName || result.summary || result.error || result.note) parts.push(runBlockHtml(result));
+    if (Array.isArray(task.events) && task.events.length) parts.push(`<h3>流转记录</h3><ol class="events">${task.events.map(event => {
+      const run = event.type === 'run';
+      const text = [event.stage, event.agentName, run ? RUN_LABELS[event.status] || event.status : event.note].filter(Boolean).join(' · ');
+      const key = `event:${event.id || `${event.createdAt}:${event.type}`}`;
+      return `<li><span class="meta">${esc(formatTime(event.createdAt))}</span>${esc(text)}${run && event.summary ? `<details data-key="${esc(key)}"${fold(key)}><summary>结论</summary><div class="md">${renderMarkdown(event.summary)}</div></details>` : ''}</li>`;
+    }).join('')}</ol>`);
+    return parts.join('') || '<div class="meta">没有更多内容。</div>';
+  }
+
+  // 取任务的详情放进任务列表里展开的那一块。任务已经不在列表里时什么也不做
+  async function loadDetail(id) {
+    const box = document.querySelector(`.task[data-id="${CSS.escape(id)}"] .detail-box`);
+    if (!box || box.dataset.loaded) return;
+    try {
+      const response = await fetch(`/ui/task/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (expanded.has(id) && box.isConnected) { box.innerHTML = detailHtml(data); box.dataset.loaded = '1'; }
+    } catch (error) {
+      if (expanded.has(id) && box.isConnected) box.innerHTML = `<div class="problem">详情没有取到：${esc(error.message)}</div>`;
+    }
+  }
+
+  // 任务详情页每次刷新都重新取：执行过程中流转记录和结果会变
+  async function loadTaskDetail() {
+    const id = selectedTaskId;
+    if (!id) return;
+    try {
+      const response = await fetch(`/ui/task/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (view !== 'task' || id !== selectedTaskId) return;
+      // 本机的执行日志跟着取：完整过程只存在执行机器上，主服务只有摘要
+      let log = null;
+      try {
+        const logResponse = await fetch(`/ui/logs/${encodeURIComponent(id)}`, { cache: 'no-store' });
+        const logData = await logResponse.json();
+        if (logResponse.ok) log = logData;
+      } catch { /* 取不到就先不显示 */ }
+      const raw = JSON.stringify(data) + `#${log?.size || 0}`;
+      if (taskDetail && taskDetail.id === id && taskDetail.raw === raw) return;
+      taskDetail = { id, raw, data, html: detailHtml(data) + localLogHtml(log, id) };
+    } catch (error) {
+      if (view !== 'task' || id !== selectedTaskId) return;
+      const html = `<div class="problem">详情没有取到：${esc(error.message)}</div>`;
+      if (taskDetail && taskDetail.id === id && taskDetail.html === html) return;
+      taskDetail = { id, raw: '', data: null, html };
+    }
+    render();
+  }
+
+  // 执行中的任务已经跑了多久、上次同步是多久以前
+  function refreshClock() {
+    for (const element of document.querySelectorAll('[data-elapsed]')) {
+      element.textContent = `已运行 ${formatDuration(Date.now() - new Date(element.dataset.elapsed).getTime())}`;
+    }
+    for (const element of document.querySelectorAll('[data-ago]')) element.textContent = `上次同步 ${formatAgo(element.dataset.ago)}`;
+  }
+
+  async function refreshChats() {
+    try {
+      const response = await fetch('/ui/chats', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      chatList = data.conversations || [];
+      chatFolders = data.folders || [];
+      if (openChatId) {
+        const detailResponse = await fetch(`/ui/chats/${encodeURIComponent(openChatId)}`, { cache: 'no-store' });
+        const detailData = await detailResponse.json();
+        if (detailResponse.ok) chatDetail = detailData.conversation;
+        else if (detailResponse.status === 404) { openChatId = ''; chatDetail = null; }
+      } else chatDetail = null;
+      render();
+    } catch { /* 对话接口失败不打扰主状态，下一轮再试 */ }
+  }
+
+  function openChat(id) {
+    view = 'chats';
+    treeOpen.chats = true;
+    openChatId = id;
+    chatDetail = null;
+    chatMessageCount = -1;
+    render();
+    refreshChats();
+  }
+
+  // 新建一条空对话：根目录（新对话按钮）或某个目录里（悬停＋）
+  async function newChat(folderId = '') {
+    try {
+      const response = await fetch('/ui/chats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folderId }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      openChat(data.id);
+    } catch (error) {
+      toggleError = error.message;
+      render();
+    }
+  }
+
+  // 删除会话/目录：第一次点出“确认”，4 秒内再点一次才真删
+  async function confirmDeleteRequest(id, kind) {
+    if (confirmDelete !== id) {
+      confirmDelete = id;
+      armConfirmReset(id);
+      render();
+      return;
+    }
+    confirmDelete = '';
+    const url = kind === 'folder' ? `/ui/chats/folders/${encodeURIComponent(id)}` : `/ui/chats/${encodeURIComponent(id)}`;
+    try {
+      const response = await fetch(url, { method: 'DELETE' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (kind !== 'folder' && openChatId === id) { openChatId = ''; chatDetail = null; chatMessageCount = -1; }
+      await refreshChats();
+    } catch (error) {
+      toggleError = error.message;
+      render();
+    }
+  }
+
+  function toggleChatFolder(id) {
+    if (collapsedChatFolders.has(id)) collapsedChatFolders.delete(id); else collapsedChatFolders.add(id);
+    persistTreeState();
+    render();
+  }
+
+  async function saveNewFolder() {
+    const input = $('chatFolderName');
+    const name = (input?.value || '').trim();
+    if (!name) { addingFolder = false; render(); return; }
+    try {
+      const response = await fetch('/ui/chats/folders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      addingFolder = false;
+      await refreshChats();
+    } catch (error) {
+      toggleError = error.message;
+      addingFolder = false;
+      render();
+    }
+  }
+
+  // 人工接入：为这条任务准备绑定的会话（第一条消息会自动带上任务说明和当前状态），然后进入对话
+  async function intervene(taskId) {
+    const task = selectedTask();
+    const [text] = task ? badgeOf(task) : [''];
+    const body = {
+      taskId,
+      title: task?.title || '任务会话',
+      stage: task?.stage || '',
+      statusLabel: [text, task?.problem].filter(Boolean).join('：'),
+      description: taskDetail?.id === taskId && taskDetail?.data?.description ? taskDetail.data.description : ''
+    };
+    try {
+      const response = await fetch('/ui/chats/task', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      await refreshChats();
+      openChat(data.id);
+    } catch (error) {
+      toggleError = error.message;
+      render();
+    }
+  }
+
+  async function sendCurrent() {
+    const editor = $('chatText');
+    const text = (editor?.value || '').trim();
+    if (!text) return;
+    if (editor) editor.value = '';
+    const sending = editor?.parentElement?.querySelector('.chat-send');
+    if (sending) sending.disabled = true;
+    try {
+      const response = await fetch(openChatId ? `/ui/chats/${encodeURIComponent(openChatId)}/send` : '/ui/chats/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, taskId: view === 'task' ? selectedTaskId : '' }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (!openChatId && data.id) openChat(data.id); else await refreshChats();
+    } catch (error) {
+      toggleError = error.message;
+      if (editor) editor.value = text;
+      render();
+    }
+    if (sending) sending.disabled = false;
+  }
+
+  async function loadState() {
+    try {
+      const response = await fetch('/ui/state', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      const first = !state;
+      state = data;
+      loadError = '';
+      toggleError = '';
+      if (first) { $('content').scrollTop = 0; render(); } else render();
+    } catch (error) {
+      loadError = error.message;
+      if (!state) $('content').innerHTML = `<div class="banner error">取不到客户端的状态（${esc(error.message)}）。客户端可能已经停止运行。</div>`;
+      else render();
+    }
+  }
+
+  async function tick() {
+    // 页面在后台时不刷新，回来时再刷新
+    if (document.visibilityState === 'visible') {
+      await loadState();
+      // 会话列表和任务详情页的“继续聊”都要用它；开着会话时更勤地取（Codex 回复中会变）
+      await refreshChats();
+    }
+    timer = setTimeout(tick, REFRESH_MS);
+  }
+
+  function switchView(name, filterValue) {
+    // 已在这一页时再点导航项：收起/展开这页的树（再点一下又展开）
+    if (name === view && (name === 'chats' || name === 'tasks')) {
+      treeOpen[name] = !treeOpen[name];
+      render();
+      return;
+    }
+    view = name;
+    if (name !== 'task') selectedTaskId = '';
+    if (filterValue) filter = filterValue;
+    if (name === 'chats' || name === 'tasks') treeOpen[name] = true;
+    render();
+  }
+
+  function openTask(id) {
+    view = 'task';
+    treeOpen.tasks = true;
+    selectedTaskId = id;
+    taskDetail = null;
+    render();
+    loadTaskDetail();
+  }
+
+  function toggleRow(article) {
+    const id = article.dataset.id;
+    const box = article.querySelector('.detail-box');
+    if (expanded.has(id)) {
+      expanded.delete(id);
+      article.classList.remove('open');
+      if (box) { box.innerHTML = ''; delete box.dataset.loaded; }
+    } else {
+      expanded.add(id);
+      article.classList.add('open');
+      loadDetail(id);
+    }
+  }
+
+  // 上报开关：点了立刻写状态文件并刷新，下一次轮询主服务上就跟着变
+  async function toggleReport(button) {
+    const key = button.dataset.reportToggle;
+    const reported = button.dataset.on !== '1';
+    button.disabled = true;
+    try {
+      const response = await fetch(`/ui/agents/${encodeURIComponent(key)}/report`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reported }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      await loadState();
+    } catch (error) {
+      toggleError = error.message;
+      render();
+    }
+  }
+
+  document.addEventListener('click', event => {
+    const target = event.target;
+    const switchButton = target.closest('[data-report-toggle]');
+    if (switchButton) { toggleReport(switchButton); return; }
+    const teamToggle = target.closest('[data-team-toggle]');
+    if (teamToggle) { toggleTeam(teamToggle.dataset.teamToggle); return; }
+    // 会话侧栏：删除（两击确认）、目录里新建、目录折叠、新建目录。这些都在会话/目录行内部，要先于“打开会话”处理
+    const chatDel = target.closest('[data-chat-del]');
+    if (chatDel) { confirmDeleteRequest(chatDel.dataset.chatDel, 'chat'); return; }
+    const folderDel = target.closest('[data-chat-folder-del]');
+    if (folderDel) { confirmDeleteRequest(folderDel.dataset.chatFolderDel, 'folder'); return; }
+    const addInFolder = target.closest('[data-chat-add-in]');
+    if (addInFolder) { newChat(addInFolder.dataset.chatAddIn); return; }
+    const folderToggle = target.closest('[data-chat-folder]');
+    if (folderToggle) { toggleChatFolder(folderToggle.dataset.chatFolder); return; }
+    const newFolderButton = target.closest('[data-chat-new-folder]');
+    if (newFolderButton) { addingFolder = true; confirmDelete = ''; render(); const input = $('chatFolderName'); if (input) input.focus(); return; }
+    if (target.closest('#chatFolderSave')) { saveNewFolder(); return; }
+    const skillMore = target.closest('[data-skill-more]');
+    if (skillMore) { expandedLists.add(skillMore.dataset.skillMore); render(); return; }
+    const openChatButton = target.closest('[data-open-chat]');
+    if (openChatButton) { openChat(openChatButton.dataset.openChat); return; }
+    const interveneButton = target.closest('[data-intervene]');
+    if (interveneButton) { intervene(interveneButton.dataset.intervene); return; }
+    const newChatButton = target.closest('[data-chat-new]');
+    if (newChatButton) { newChat(''); return; }
+    if (target.closest('#chatSend')) { sendCurrent(); return; }
+    const viewButton = target.closest('[data-view]');
+    if (viewButton) { switchView(viewButton.dataset.view, viewButton.dataset.filter || ''); return; }
+    const taskButton = target.closest('[data-task]');
+    if (taskButton) { openTask(taskButton.dataset.task); return; }
+    const currentButton = target.closest('[data-current]');
+    if (currentButton) { openTask(currentButton.dataset.current); return; }
+    const tab = target.closest('[data-filter]');
+    if (tab) { filter = tab.dataset.filter; render(); return; }
+    if (target.closest('a, button, details, summary')) return;
+    const row = target.closest('.task-row');
+    if (row) toggleRow(row.parentElement);
+  });
+
+  // 聊天输入框里 Enter 发送，Shift+Enter 换行；新建目录的输入框 Enter 保存、Esc 取消；插件/技能的搜索框即时过滤（不重画）
+  document.addEventListener('input', event => {
+    if (event.target?.id === 'skillSearch') applySkillFilter();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.target?.id === 'chatFolderName') {
+      if (event.key === 'Enter') { event.preventDefault(); saveNewFolder(); }
+      else if (event.key === 'Escape') { addingFolder = false; render(); }
+      return;
+    }
+    if (event.target?.id !== 'chatText' || event.key !== 'Enter' || event.shiftKey) return;
+    event.preventDefault();
+    sendCurrent();
+  });
+
+  // 记下哪些折叠内容是展开的，重画之后照原样展开
+  document.addEventListener('toggle', event => {
+    const box = event.target;
+    if (box.tagName !== 'DETAILS' || !box.dataset.key) return;
+    if (box.open) openDetails.add(box.dataset.key); else openDetails.delete(box.dataset.key);
+  }, true);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    clearTimeout(timer);
+    tick();
+  });
+
+  setInterval(refreshClock, 1000);
+  render();
+  tick();
+})();
+</script>
+</body>
+</html>

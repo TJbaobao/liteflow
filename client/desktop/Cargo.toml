@@ -1,0 +1,38 @@
+[package]
+name = "liteflow-client-desktop"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "LiteFlow 客户端的桌面外壳：窗口里显示客户端的页面，并把客户端程序带在身上"
+
+[[bin]]
+name = "liteflow-client"
+path = "src/main.rs"
+
+[dependencies]
+miniz_oxide = "0.8"
+serde_json = "1"
+tao = "0.38"
+wry = "0.58"
+
+[target.'cfg(windows)'.dependencies]
+# 版本跟着 tao 用的那一版，免得编译两套 Windows 接口
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_Controls",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

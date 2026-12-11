@@ -3,4 +3,16 @@ node_modules/
 client/.env
 client/.agent-id
 client/.running-task
+client/.run-history
+client/.agents-report.json
+client/.mcp-permissions.json
+client/.chats.json
+execution-logs/
+# 打包过程的中间文件和打出来的可执行文件（几十 MB，不进仓库）
+client/build/out/
+client/desktop/target/
+client/dist/
 data/resources/
+
+# 会话工作目录（验证脚本等，不进仓库）
+.zcode/

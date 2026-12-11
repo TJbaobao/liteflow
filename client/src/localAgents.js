@@ -4,6 +4,7 @@ import path from 'node:path';
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { isPackaged } from './runtime.js';
 import { parseToml } from './toml.js';
 
 const execAsync = promisify(exec);
@@ -343,8 +344,8 @@ export async function scanLocalAgents({ details = true } = {}) {
   return { scannedAt, durationMs: Date.now() - scannedAt, agents };
 }
 
-// 直接运行本文件时打印检查结果，便于核对（版本在后台查询，稍等后再取一次）
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+// 直接运行本文件时打印检查结果，便于核对（版本在后台查询，稍等后再取一次）。打包成可执行文件后没有这个入口
+if (!isPackaged && process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   scanLocalAgents().then(first => new Promise(resolve => setTimeout(() => resolve(first), 3000)))
     .then(first => scanLocalAgents().then(second => ({ first, second })))
     .then(({ first, second }) => {

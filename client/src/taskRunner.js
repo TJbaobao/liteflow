@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { AGENT_CATALOG, findOnPath } from './localAgents.js';
 
 export const EXEC_PERMISSIONS = ['readonly', 'workspace', 'full'];
@@ -11,10 +12,12 @@ const ANSI_PATTERN = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u001b\u007f]*(?:\u001
 // 支持非交互执行的智能体及其参数。提示词一律通过标准输入传入，任务内容不会出现在命令行里。
 // 只有 Codex 实测过；Gemini CLI 和 Qwen Code 的参数来自官方文档，尚未实测。
 export const EXEC_SPECS = {
-  // exec 模式没有交互审批，超出沙箱的命令会直接失败；--color never 让输出不带颜色控制符
+  // exec 模式没有交互审批，超出沙箱的命令会直接失败；--color never 让输出不带颜色控制符；
+  // --json 让输出成为事件流（JSONL），从中能拿到会话 id 和智能体的回复（见 parseCodexEvents）
   codex: {
+    json: true,
     args: ({ workdir, permission }) => [
-      'exec', '-', '--cd', workdir, '--skip-git-repo-check', '--color', 'never',
+      'exec', '--json', '-', '--cd', workdir, '--skip-git-repo-check', '--color', 'never',
       ...(permission === 'full' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', permission === 'readonly' ? 'read-only' : 'workspace-write'])
     ]
   },
@@ -138,8 +141,30 @@ function createCapture() {
 
 const stripAnsi = text => text.replace(ANSI_PATTERN, '');
 
-// 执行一个任务并返回结果。reason：exit 进程正常结束，timeout 超时，aborted 被中止（signal 触发），error 没能启动
-export function runAgent({ agentKey, prompt, workdir, permission, timeoutMs, signal }) {
+// codex exec --json 的事件流里：thread.started 给出会话 id，agent_message 是智能体的回复文本。
+// 解析不了的行（旧版本、进度提示）忽略
+function parseCodexEvents(text) {
+  let threadId = '';
+  const replies = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.startsWith('{')) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (event.type === 'thread.started' && typeof event.thread_id === 'string') threadId = event.thread_id;
+    if (event.type === 'item.completed' && event.item?.type === 'agent_message' && typeof event.item.text === 'string' && event.item.text.trim()) {
+      replies.push(event.item.text);
+    }
+  }
+  return { threadId, reply: replies.join('\n\n') };
+}
+
+// 执行一个任务并返回结果。reason：exit 进程正常结束，timeout 超时，aborted 被中止（signal 触发），error 没能启动。
+// logPath 给了就把输出原样追加到那个文件（完整过程留在本机），并负责写收尾的几行
+export function runAgent({ agentKey, prompt, workdir, permission, timeoutMs, signal, logPath, codexHome }) {
   const entry = AGENT_CATALOG.find(item => item.key === agentKey);
   return new Promise(resolve => {
     const startedAt = new Date().toISOString();
@@ -153,9 +178,18 @@ export function runAgent({ agentKey, prompt, workdir, permission, timeoutMs, sig
     const command = entry.commands.map(name => findOnPath(name)).find(Boolean);
     const output = createCapture();
     const stdout = createCapture();
+    // 完整过程流式写进本机的日志文件，内存里只留摘要要用的部分
+    let logStream;
+    try {
+      if (logPath) logStream = fs.createWriteStream(logPath, { flags: 'a', encoding: 'utf8' });
+    } catch (error) {
+      console.warn(`[LiteFlow Client] 执行日志写不了 ${logPath}：${error instanceof Error ? error.message : String(error)}`);
+    }
     let child;
     try {
-      child = launch(command, EXEC_SPECS[agentKey].args({ workdir, permission }), { cwd: workdir, env: process.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+      // codexHome 给了（拒绝 MCP 的运行）就覆盖 CODEX_HOME，让 Codex 读剔除了 MCP 的临时配置
+      const env = codexHome ? { ...process.env, CODEX_HOME: codexHome } : process.env;
+      child = launch(command, EXEC_SPECS[agentKey].args({ workdir, permission }), { cwd: workdir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     } catch (error) {
       resolve({ ...base, finishedAt: new Date().toISOString(), durationMs: Date.now() - started, reason: 'error', error: error instanceof Error ? error.message : String(error), exitCode: null, reported: '', summary: '', output: '', outputChars: 0, truncated: false });
       return;
@@ -182,16 +216,26 @@ export function runAgent({ agentKey, prompt, workdir, permission, timeoutMs, sig
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     // 标准输出只有智能体最后的回复（Codex）或主要结果，进度信息走标准错误，两者合起来作为完整输出
-    child.stdout.on('data', text => { stdout.push(text); output.push(text); });
-    child.stderr.on('data', text => output.push(text));
+    child.stdout.on('data', text => { stdout.push(text); output.push(text); logStream?.write(text); });
+    child.stderr.on('data', text => { output.push(text); logStream?.write(text); });
     // 提示词通过标准输入传入。进程不读输入或提前退出时写入会报错，可以忽略
     child.stdin.on('error', () => {});
     child.stdin.end(prompt);
 
-    child.on('error', error => finish({ ...base, finishedAt: new Date().toISOString(), durationMs: Date.now() - started, reason: 'error', error: error instanceof Error ? error.message : String(error), exitCode: null, reported: '', summary: '', output: stripAnsi(output.text()), outputChars: output.total(), truncated: output.total() > HEAD_CHARS + TAIL_CHARS }));
+    const finishWithLog = outcome => {
+      if (logStream) {
+        logStream.write(`\n【结束】${outcome.reason || 'exit'} · 退出码 ${outcome.exitCode ?? '-'} · 用时 ${Math.round((Date.now() - started) / 1000)} 秒\n`);
+        logStream.end();
+      }
+      finish(outcome);
+    };
+    child.on('error', error => finishWithLog({ ...base, finishedAt: new Date().toISOString(), durationMs: Date.now() - started, reason: 'error', error: error instanceof Error ? error.message : String(error), exitCode: null, reported: '', summary: '', output: stripAnsi(output.text()), outputChars: output.total(), truncated: output.total() > HEAD_CHARS + TAIL_CHARS }));
     child.on('close', (code, exitSignal) => {
-      const summaryText = stripAnsi(stdout.text()).trim();
-      finish({
+      const rawText = stripAnsi(stdout.text()).trim();
+      // codex --json 的事件流要重新拼出回复文本；其他智能体或解析不出来时退回原始文本
+      const parsed = EXEC_SPECS[agentKey].json ? parseCodexEvents(rawText) : { threadId: '', reply: rawText };
+      const summaryText = parsed.reply || rawText;
+      finishWithLog({
         ...base,
         finishedAt: new Date().toISOString(),
         durationMs: Date.now() - started,
@@ -199,11 +243,85 @@ export function runAgent({ agentKey, prompt, workdir, permission, timeoutMs, sig
         error: '',
         exitCode: code,
         exitSignal: exitSignal || '',
+        threadId: parsed.threadId,
         reported: reportedOutcome(summaryText),
         summary: summaryText.length > SUMMARY_CHARS ? `[… 前面部分已省略 …]\n${summaryText.slice(-SUMMARY_CHARS)}` : summaryText,
         output: stripAnsi(output.text()),
         outputChars: output.total(),
         truncated: output.total() > HEAD_CHARS + TAIL_CHARS
+      });
+    });
+  });
+}
+
+// 和本机 Codex 聊一轮：threadId 为空时开新会话，否则接着那个会话续聊。
+// 续聊时 codex 的 resume 子命令不接受沙箱参数，会沿用会话自己的设置；新会话按 permission 配沙箱
+export function runCodexTurn({ prompt, workdir, permission, threadId = '', timeoutMs, signal }) {
+  const entry = AGENT_CATALOG.find(item => item.key === 'codex');
+  return new Promise(resolve => {
+    const startedAt = new Date().toISOString();
+    const started = Date.now();
+    const base = { executor: 'codex', executorName: entry?.name || 'codex', startedAt };
+    const problem = execProblem('codex');
+    if (problem) {
+      resolve({ ...base, finishedAt: startedAt, durationMs: 0, reason: 'error', error: problem, exitCode: null, threadId: threadId, reply: '' });
+      return;
+    }
+    const command = entry.commands.map(name => findOnPath(name)).find(Boolean);
+    const args = threadId
+      ? ['exec', 'resume', '--json', '--skip-git-repo-check', threadId, '-']
+      : [
+          'exec', '--json', '-', '--cd', workdir, '--skip-git-repo-check', '--color', 'never',
+          ...(permission === 'full' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', permission === 'readonly' ? 'read-only' : 'workspace-write'])
+        ];
+    const output = createCapture();
+    const stdout = createCapture();
+    let child;
+    try {
+      child = launch(command, args, { cwd: workdir, env: process.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+    } catch (error) {
+      resolve({ ...base, finishedAt: new Date().toISOString(), durationMs: Date.now() - started, reason: 'error', error: error instanceof Error ? error.message : String(error), exitCode: null, threadId, reply: '' });
+      return;
+    }
+    let settled = false;
+    let stopReason = '';
+    const finish = outcome => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(outcome);
+    };
+    const stop = reason => {
+      if (stopReason || settled) return;
+      stopReason = reason;
+      killTree(child);
+    };
+    const onAbort = () => stop('aborted');
+    const timer = setTimeout(() => stop('timeout'), timeoutMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', text => { stdout.push(text); output.push(text); });
+    child.stderr.on('data', text => output.push(text));
+    child.stdin.on('error', () => {});
+    child.stdin.end(prompt);
+
+    child.on('error', error => finish({ ...base, finishedAt: new Date().toISOString(), durationMs: Date.now() - started, reason: 'error', error: error instanceof Error ? error.message : String(error), exitCode: null, threadId, reply: '' }));
+    child.on('close', code => {
+      const parsed = parseCodexEvents(stripAnsi(stdout.text()));
+      finish({
+        ...base,
+        finishedAt: new Date().toISOString(),
+        durationMs: Date.now() - started,
+        reason: stopReason || 'exit',
+        error: '',
+        exitCode: code,
+        threadId: parsed.threadId || threadId,
+        reply: parsed.reply,
+        output: stripAnsi(output.text())
       });
     });
   });
